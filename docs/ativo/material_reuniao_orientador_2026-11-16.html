@@ -208,8 +208,9 @@ li strong{color:var(--fg)}
 .legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .leg{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--fg3)}
 .leg-dot{width:10px;height:10px;border-radius:2px}
-.node{border-radius:8px;border:1.5px solid;padding:8px 14px;text-align:center;cursor:pointer;transition:all .18s;width:220px}
-.node:hover{transform:scale(1.02);z-index:5}
+.node{border-radius:8px;border:1.5px solid;padding:8px 14px;text-align:center;cursor:default;transition:all .18s;width:220px}
+.node[onclick]{cursor:pointer}
+.node[onclick]:hover{transform:scale(1.02);z-index:5}
 .node-input{background:var(--code);border-color:var(--fg3)}
 .node-embed{background:var(--c1l);border-color:var(--c1)}
 .node-attn{background:var(--attnl);border-color:var(--attn)}
@@ -755,7 +756,7 @@ li strong{color:var(--fg)}
           <td><strong>FAccT 2027</strong><br><span style="font-size:11.5px;color:var(--fg3)">ACM Fairness, Accountability, Transparency</span></td>
           <td class="mono"><span class="badge closed">03/11/2026</span></td>
           <td class="mono">21–24 jun 2027</td><td>TBD</td><td class="mono">—</td>
-          <td><span class="badge grey">Fechada ontem</span> — monitorar FAccT 2028</td>
+          <td><span class="badge grey">Fechada 03/11</span> — monitorar FAccT 2028</td>
         </tr>
         <tr>
           <td><strong>IEEE FG 2027</strong><br><span style="font-size:11.5px;color:var(--fg3)">Int. Conf. Face and Gesture Recog.</span></td>
@@ -896,7 +897,7 @@ li strong{color:var(--fg)}
       <div style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg3);margin-bottom:10px;text-align:center">Etapa 1 — MST Extrator<br><span style="color:var(--fg3);font-size:8.5px">(treino offline · STW)</span></div>
       <div class="node node-input" style="width:190px"><div class="node-name">STW Dataset</div><div class="node-sub">14.278 faces · 10 tons MST</div></div>
       <div class="arrow-w" style="width:190px"><svg width="20" height="26"><line x1="10" y1="2" x2="10" y2="20" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,16 10,22 14,16" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-      <div class="node node-embed" style="width:190px"><div class="node-name">ViT-B/16 fine-tuned</div><div class="node-sub">112×112 → 196 tokens → 12 blocos</div><span class="node-badge2 nb-blue">86M params · acc=83%</span></div>
+      <div class="node node-embed" style="width:190px"><div class="node-name">ViT-B/16 fine-tuned</div><div class="node-sub">224×224 → 196 tokens → 12 blocos</div><span class="node-badge2 nb-blue">86M params · acc=83,9%</span></div>
       <div class="arrow-w" style="width:190px"><svg width="20" height="26"><line x1="10" y1="2" x2="10" y2="20" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,16 10,22 14,16" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
       <div class="node node-film2" style="width:190px"><div class="node-name" style="color:var(--c2)">z_mst ∈ ℝ¹⁰</div><div class="node-sub">Softmax → P(tom de pele)</div><span class="node-badge2 nb-film">.detach() — sem gradiente</span></div>
       <div id="prop-conn-arr" style="height:36px;display:flex;align-items:center;justify-content:center;width:190px;opacity:.15">
@@ -964,137 +965,6 @@ li strong{color:var(--fg)}
     <strong>Resultado Config B confirmado:</strong> F1(Black)=0,989 vs F1(Latino)=0,917 — gap caiu de ~34pp para 7,2pp. FiLM com z_mst reduz drasticamente a disparidade inter-grupo mantendo F1-macro &gt;96%.
   </div>
 
-  <div style="display:none" id="arq-tab-vit-unused">
-    <div class="legend">
-      <div class="leg"><div class="leg-dot" style="background:var(--c1)"></div> Embedding / projeção</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--attn)"></div> Multi-head self-attention</div>
-      <div class="leg"><div class="leg-dot" style="background:#D97706"></div> MLP / feed-forward</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--good)"></div> Normalização / saída</div>
-    </div>
-    <div class="arch-wrap">
-      <div class="arch-col">
-        <div class="node node-input" onclick="showDet('vit','input')"><div class="node-name">Imagem de entrada</div><div class="node-sub">224 × 224 × 3 (RGB, face-aligned)</div></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-embed" onclick="showDet('vit','patch')"><div class="node-name">Patch Embedding</div><div class="node-sub">Conv2d(3→768, k=16, s=16)</div><span class="node-badge2 nb-blue">196 patches × 768-d</span></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-embed" onclick="showDet('vit','cls')"><div class="node-name">[CLS] + Pos. Encoding</div><div class="node-sub">concat CLS → 197 tokens; +E_pos</div><span class="node-badge2 nb-blue">197 × 768</span></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="blk-grp" onclick="showDet('vit','block')">
-          <div class="blk-grp-lbl">× 12 blocos Transformer</div>
-          <div class="node node-norm" style="width:100%"><div class="node-name">LayerNorm</div><div class="node-sub">LN independente por token</div></div>
-          <div class="arrow-w" style="width:100%"><svg width="20" height="22"><line x1="10" y1="2" x2="10" y2="16" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,12 10,18 14,12" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-          <div class="node node-attn" style="width:100%" onclick="showDet('vit','mhsa')"><div class="node-name">Multi-Head Self-Attention</div><div class="node-sub">H=12 · d_k=64 · 197×197</div><span class="node-badge2 nb-attn">MHSA → 197 × 768</span></div>
-          <div class="arrow-w" style="width:100%"><svg width="100%" height="22"><text x="50%" y="13" text-anchor="middle" font-size="10" fill="var(--fg3)" font-family="monospace">+ residual</text></svg></div>
-          <div class="node node-norm" style="width:100%"><div class="node-name">LayerNorm</div><div class="node-sub">separada do LN anterior</div></div>
-          <div class="arrow-w" style="width:100%"><svg width="20" height="22"><line x1="10" y1="2" x2="10" y2="16" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,12 10,18 14,12" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-          <div class="node node-mlp" style="width:100%" onclick="showDet('vit','mlp')"><div class="node-name">MLP — Feed Forward</div><div class="node-sub">768→3072 (GELU)→768</div><span class="node-badge2" style="background:#FFF0DA;color:#A05010">×4 expansão</span></div>
-          <div class="arrow-w" style="width:100%"><svg width="100%" height="22"><text x="50%" y="13" text-anchor="middle" font-size="10" fill="var(--fg3)" font-family="monospace">+ residual</text></svg></div>
-        </div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-norm" onclick="showDet('vit','cls_out')"><div class="node-name">[CLS] token — extração</div><div class="node-sub">x[:, 0, :] — ignora 196 patches</div><span class="node-badge2 nb-good">768-d</span></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-embed" onclick="showDet('vit','proj')"><div class="node-name">LayerNorm + Projeção</div><div class="node-sub">LN → Linear(768→512) → L2-norm</div><span class="node-badge2 nb-blue">512-d em S⁵¹¹</span></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-out2" onclick="showDet('vit','out_mst')"><div class="node-name">Saída — MST Extrator</div><div class="node-sub">FC(512→10) → Softmax</div><span class="node-badge2 nb-blue">z_mst ∈ ℝ¹⁰</span></div>
-      </div>
-    </div>
-    <div class="det-panel" id="arq-det-vit" style="display:none"></div>
-  </div>
-
-  <!-- ── sub-tab: ConvNeXt ── -->
-  <div class="arq-sub-panel" id="arq-tab-convnext">
-    <div class="legend">
-      <div class="leg"><div class="leg-dot" style="background:var(--c1)"></div> ConvNeXt block</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--c2)"></div> FiLM (Config B)</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--good)"></div> Pooling / saída</div>
-    </div>
-    <div class="arch-wrap">
-      <div class="arch-col">
-        <div class="node node-input" onclick="showDet('cx','input')"><div class="node-name">Imagem de entrada</div><div class="node-sub">224 × 224 × 3</div></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-embed" onclick="showDet('cx','stem')"><div class="node-name">Stem</div><div class="node-sub">Conv2d(3→96, k=4, s=4) + LN</div><span class="node-badge2 nb-blue">56 × 56 × 96</span></div>
-        <div class="arrow-w"><svg width="20" height="20"><line x1="10" y1="2" x2="10" y2="18" stroke="var(--fg3)" stroke-width="1.5" stroke-dasharray="3 2"/></svg></div>
-        <div class="blk-grp" onclick="showDet('cx','s1')">
-          <div class="blk-grp-lbl">Stage 1 · 3 blocos</div>
-          <div class="node node-embed" style="width:100%"><div class="node-name">ConvNeXt Block × 3</div><div class="node-sub">DwConv 7×7 → LN → FC(4C) → GELU → FC(C)</div><span class="node-badge2 nb-blue">56 × 56 × 96</span></div>
-        </div>
-        <div class="arrow-w"><svg width="20" height="20"><line x1="10" y1="2" x2="10" y2="18" stroke="var(--fg3)" stroke-width="1.5" stroke-dasharray="3 2"/></svg></div>
-        <div class="blk-grp" onclick="showDet('cx','s2')">
-          <div class="blk-grp-lbl">Stage 2 · 3 blocos · ↓ downsample</div>
-          <div class="node node-embed" style="width:100%"><div class="node-name">ConvNeXt Block × 3</div><div class="node-sub">LN + Conv2d(2×2, s=2) → 192ch</div><span class="node-badge2 nb-blue">28 × 28 × 192</span></div>
-        </div>
-        <div class="arrow-w"><svg width="20" height="20"><line x1="10" y1="2" x2="10" y2="18" stroke="var(--fg3)" stroke-width="1.5" stroke-dasharray="3 2"/></svg></div>
-        <div class="blk-grp" onclick="showDet('cx','s3')">
-          <div class="blk-grp-lbl">Stage 3 · 9 blocos · ↓ downsample</div>
-          <div class="node node-embed" style="width:100%"><div class="node-name">ConvNeXt Block × 9</div><div class="node-sub">LN + Conv2d(2×2, s=2) → 384ch</div><span class="node-badge2 nb-blue">14 × 14 × 384</span></div>
-        </div>
-        <div class="arrow-w"><svg width="20" height="20"><line x1="10" y1="2" x2="10" y2="18" stroke="var(--fg3)" stroke-width="1.5" stroke-dasharray="3 2"/></svg></div>
-        <div class="blk-grp" style="border-color:var(--c2)" onclick="showDet('cx','s4')">
-          <div class="blk-grp-lbl" style="color:var(--c2)">Stage 4 · 3 blocos · ↓ · ← FiLM aqui</div>
-          <div class="node node-embed" style="width:100%"><div class="node-name">ConvNeXt Block × 3</div><div class="node-sub">LN + Conv2d(2×2, s=2) → 768ch</div><span class="node-badge2 nb-blue">7 × 7 × 768</span></div>
-          <div class="arrow-w" style="width:100%"><svg width="20" height="22"><line x1="10" y1="2" x2="10" y2="16" stroke="var(--c2)" stroke-width="1.5"/><polyline points="6,12 10,18 14,12" fill="none" stroke="var(--c2)" stroke-width="1.5"/></svg></div>
-          <div class="node node-film2" style="width:100%" onclick="showDet('cx','film')"><div class="node-name">FiLM conditioning</div><div class="node-sub">γ = W_γ·z + b_γ &nbsp; β = W_β·z + b_β</div><span class="node-badge2 nb-film">γ ⊙ F + β &nbsp; z∈ℝ¹⁰</span></div>
-        </div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-norm" onclick="showDet('cx','pool')"><div class="node-name">Global Average Pool</div><div class="node-sub">média espacial → vetor</div><span class="node-badge2 nb-good">768-d</span></div>
-        <div class="arrow-w"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-out2" onclick="showDet('cx','head')"><div class="node-name">Head — Classificação</div><div class="node-sub">Linear(768→7) · CrossEntropy pond.</div><span class="node-badge2 nb-blue">7 grupos raciais · F1-macro</span></div>
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:center;padding-top:310px;gap:8px;min-width:80px">
-        <div style="background:var(--c2l);border:1.5px solid var(--c2);border-radius:8px;padding:7px 10px;text-align:center;cursor:pointer" onclick="showDet('cx','zmst')">
-          <div style="font-size:11px;font-weight:600;color:var(--c2)">z_mst</div>
-          <div style="font-size:9.5px;font-family:monospace;color:var(--fg3)">ℝ¹⁰</div>
-          <div style="font-size:9px;color:var(--fg3)">MST Extrator</div>
-        </div>
-        <svg width="60" height="36"><path d="M50,5 Q50,28 12,34" fill="none" stroke="var(--c2)" stroke-width="1.5" stroke-dasharray="4 3"/><polyline points="8,30 14,36 18,28" fill="none" stroke="var(--c2)" stroke-width="1.5"/></svg>
-        <div style="font-size:9.5px;font-family:monospace;color:var(--c2);text-align:center">→ W_γ, W_β<br>≈ 1,2M params</div>
-      </div>
-    </div>
-    <div class="det-panel" id="arq-det-cx" style="display:none"></div>
-  </div>
-
-  <!-- ── sub-tab: CLIP ── -->
-  <div class="arq-sub-panel" id="arq-tab-clip">
-    <div class="legend">
-      <div class="leg"><div class="leg-dot" style="background:var(--c1)"></div> Visual encoder (ViT-B/16)</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--attn)"></div> Text encoder (Transformer)</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--good)"></div> Projeções + hiperesfera</div>
-      <div class="leg"><div class="leg-dot" style="background:var(--c2)"></div> Loss InfoNCE</div>
-    </div>
-    <div class="clip-dual">
-      <div class="clip-col">
-        <div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--c1);margin-bottom:8px;font-family:monospace">Visual Encoder</div>
-        <div class="node node-input" style="width:190px" onclick="showDet('cl','vi')"><div class="node-name">Imagem I_i</div><div class="node-sub">224 × 224 × 3</div></div>
-        <div class="arrow-w" style="width:190px"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-embed" style="width:190px" onclick="showDet('vit','patch')"><div class="node-name">Patch Embed</div><div class="node-sub">196 tokens + [CLS]</div><span class="node-badge2 nb-blue">197 × 768</span></div>
-        <div class="arrow-w" style="width:190px"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-attn" style="width:190px" onclick="showDet('vit','block')"><div class="node-name">ViT-B/16 Blocks</div><div class="node-sub">× 12 blocos MHSA + MLP</div><span class="node-badge2 nb-attn">197 × 768</span></div>
-        <div class="arrow-w" style="width:190px"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-norm" style="width:190px" onclick="showDet('cl','vproj')"><div class="node-name">Projeção Visual</div><div class="node-sub">LN → Linear(768→512) → L2</div><span class="node-badge2 nb-good">V_i ∈ S⁵¹¹</span></div>
-      </div>
-      <div class="clip-mid" onclick="showDet('cl','infonce')">
-        <div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--c2);margin-bottom:4px;font-family:monospace;text-align:center">Loss InfoNCE</div>
-        <div style="font-size:10.5px;color:var(--fg3);text-align:center;margin-bottom:8px">N×N matriz sim. coseno</div>
-        <div id="arq-sim-matrix"></div>
-        <div style="margin-top:10px;font-family:monospace;font-size:10px;color:var(--fg2);text-align:center;background:var(--code);padding:8px 10px;border-radius:7px;cursor:pointer;line-height:1.6">L_ij = V_i·U_j / τ<br>τ ≈ 0.07 (aprendido)<br>N = 32.768 (orig.)</div>
-        <div style="margin-top:12px;background:var(--c2l);border:1px solid var(--c2);border-radius:8px;padding:9px 11px;width:120px;text-align:center;cursor:pointer"><div style="font-size:11px;font-weight:600;color:var(--c2)">CrossEntropy</div><div style="font-size:10px;color:var(--fg3);margin-top:3px">simétrica<br>img→txt + txt→img</div></div>
-      </div>
-      <div class="clip-col">
-        <div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--attn);margin-bottom:8px;font-family:monospace">Text Encoder</div>
-        <div class="node node-input" style="width:190px;border-color:var(--attn)" onclick="showDet('cl','ti')"><div class="node-name">Texto T_i</div><div class="node-sub">"a photo of a face"</div></div>
-        <div class="arrow-w" style="width:190px"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-embed" style="width:190px;border-color:var(--attn);background:var(--attnl)" onclick="showDet('cl','tokemb')"><div class="node-name">Token Embed + Pos.</div><div class="node-sub">BPE vocab 49.408 → 512-d</div><span class="node-badge2 nb-attn">L × 512</span></div>
-        <div class="arrow-w" style="width:190px"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-attn" style="width:190px;border-color:var(--attn)" onclick="showDet('cl','txtblk')"><div class="node-name">Transformer Blocks</div><div class="node-sub">× 12 (causal mask) · 512-d</div><span class="node-badge2 nb-attn">L × 512</span></div>
-        <div class="arrow-w" style="width:190px"><svg width="20" height="28"><line x1="10" y1="2" x2="10" y2="22" stroke="var(--fg3)" stroke-width="1.5"/><polyline points="6,18 10,24 14,18" fill="none" stroke="var(--fg3)" stroke-width="1.5"/></svg></div>
-        <div class="node node-norm" style="width:190px" onclick="showDet('cl','tproj')"><div class="node-name">Projeção Textual</div><div class="node-sub">[EOS] token → Linear→ L2</div><span class="node-badge2 nb-good">U_i ∈ S⁵¹¹</span></div>
-      </div>
-    </div>
-    <div class="callout" style="margin-top:18px;border-color:var(--c1);background:var(--c1l)">
-      <strong style="color:var(--c1)">Config C:</strong> usamos o encoder visual pré-treinado do CLIP como backbone, aplicando FiLM no [CLS] token do bloco 12. O encoder textual não entra — apenas os pesos ViT resultantes do pré-treino contrastivo.
-    </div>
-    <div class="det-panel" id="arq-det-cl" style="display:none"></div>
-  </div>
 
 </div><!-- /tab-arq -->
 
@@ -1393,17 +1263,17 @@ const DETAILS={
   vit:{title:'ViT-B/16 — MST Extrator',html:`
 <div class="dgrid">
 <div class="dc"><div class="dc-t">Arquitetura</div>
-<p><strong>Patch embed:</strong> Conv2d(3→768, k=8, s=8) → 196 tokens → D=768.</p>
+<p><strong>Patch embed:</strong> Conv2d(3→768, k=16, s=16) → 196 tokens (14×14) → D=768.</p>
 <p><strong>12 blocos:</strong> LN → MHSA(H=12, d_k=64) → res → LN → MLP(3072, GELU) → res.</p>
-<p><strong>Saída:</strong> x[0](CLS) → FC(10) → Softmax → z_mst ∈ ℝ¹⁰.</p></div>
-<div class="dc"><div class="dc-t">Treinamento MST v2</div>
+<p><strong>Saída:</strong> x[:,0,:](CLS) → LN → FC(768→10) → Softmax → z_mst ∈ ℝ¹⁰.</p></div>
+<div class="dc"><div class="dc-t">Treinamento MST v2 — resultados finais</div>
 <p>50 épocas · sem early stop · seed=42 · batch=32.</p>
-<p>AdamW lr=1e-4 · CosineAnnealingLR.</p>
-<div class="eq">ep=40  val_acc=82.6%  val_MAE=0.208
-ep=25  val_acc=78.4%  val_MAE=0.251
-→ convergência ainda subindo</div></div>
+<p>backbone lr=1e-5, head lr=1e-4 · AdamW · CosineAnnealingLR · grad_clip=5.</p>
+<div class="eq">ep=50  val_acc=83,9%  val_MAE=0,19
+ep=46  val_acc=83,3%  val_MAE=0,19
+→ melhor checkpoint: ep=50</div></div>
 <div class="dc"><div class="dc-t">Pré-treino</div>
-<p>ViT-B/16 pré-treinado em ImageNet-21k (14M imagens). Fine-tune completo no STW — todos os pesos atualizados.</p>
+<p>ViT-B/16 pré-treinado em ImageNet-21k (14M imagens). Fine-tune completo no STW — todos os pesos atualizados. ~86M parâmetros.</p>
 <p>Checkpoint: <code>outputs/etapa1/mst_extractor_v2/</code></p></div></div>`},
 
   zmst:{title:'z_mst — Vetor de Condicionamento MST',html:`
@@ -1450,7 +1320,7 @@ FiLM(F; z) = γ ⊙ F + β  (broadcast N)</div>
   output:{title:'Saída — Classificação + Métricas de Equidade',html:`
 <div class="dgrid">
 <div class="dc"><div class="dc-t">Head de classificação</div>
-<p>Linear(512→7) → Softmax. Loss: CrossEntropyLoss ponderada. Métrica primária: <strong>F1-macro</strong>.</p></div>
+<p>Configs A/B: GlobalAvgPool → LayerNorm → Dropout(0.2) → Linear(768→7). Loss: CrossEntropyLoss ponderada. Métrica primária: <strong>F1-macro</strong>.</p></div>
 <div class="dc"><div class="dc-t">Métricas de equidade</div>
 <div class="eq">DR = min(F1_c) / max(F1_c)
 Config A: DR=0,636±0,008 · gap~34pp
@@ -1564,12 +1434,12 @@ function openD(id){
 
   if(id==='stw'){
     const c=document.getElementById('stw-dist');
-    if(c){[120,312,580,1420,1820,1980,1540,880,420,206].forEach((n,i)=>{
+    if(c){const mx=Math.max(...STW_COUNTS);STW_COUNTS.forEach((n,i)=>{
       const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:5px;margin-bottom:3px';
       const lbl=document.createElement('span');lbl.style.cssText='font-size:9.5px;font-family:monospace;color:var(--fg3);width:32px';lbl.textContent='MST '+(i+1);
       const w=document.createElement('div');w.style.cssText='flex:1;height:7px;background:var(--code);border-radius:3px;overflow:hidden';
-      const f=document.createElement('div');f.style.cssText=`height:100%;border-radius:3px;background:${TONES[i]};width:${Math.round(n/1980*100)}%;border:1px solid rgba(0,0,0,.08)`;
-      const num=document.createElement('span');num.style.cssText='font-size:9.5px;font-family:monospace;color:var(--fg3);width:30px;text-align:right';num.textContent=n;
+      const f=document.createElement('div');f.style.cssText=`height:100%;border-radius:3px;background:${TONES[i]};width:${Math.round(n/mx*100)}%;border:1px solid rgba(0,0,0,.08)`;
+      const num=document.createElement('span');num.style.cssText='font-size:9.5px;font-family:monospace;color:var(--fg3);width:36px;text-align:right';num.textContent=n.toLocaleString('pt-BR');
       w.appendChild(f);row.appendChild(lbl);row.appendChild(w);row.appendChild(num);c.appendChild(row);
     });}
   }
@@ -1767,8 +1637,6 @@ function setPropCfg(id,btn){
   bn.style.borderColor=c.clip?'var(--good)':'var(--c1)';bn.style.background=c.clip?'var(--goodl)':'var(--c1l)';
 }
 
-function showArchTab(){}
-
 /* ── sim matrix ── */
 const simBuiltFor=new Set();
 function buildSimMatrix(){
@@ -1788,23 +1656,6 @@ function buildSimMatrix(){
     mat.appendChild(grid);
   });
 }
-function buildSimMatrix_OLD(){
-  if(true)return;
-  const mat=document.getElementById('arq-sim-matrix');
-  if(!mat)return;
-  const N=6;
-  const grid=document.createElement('div');
-  grid.style.cssText=`display:grid;grid-template-columns:repeat(${N},1fr);gap:2px;width:${N*19}px`;
-  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
-    const c=document.createElement('div');
-    const diag=i===j;const near=Math.abs(i-j)===1;
-    c.style.cssText=`width:17px;height:17px;border-radius:2px;background:${diag?'var(--c2)':near?'color-mix(in srgb,var(--c2) 30%,var(--code))':'var(--code)'};border:1px solid rgba(0,0,0,.07)`;
-    grid.appendChild(c);
-  }
-  const lbl=document.createElement('div');lbl.style.cssText='font-size:9.5px;font-family:monospace;color:var(--fg3);text-align:center;margin-top:4px';lbl.textContent='diagonal = pares corretos';
-  mat.appendChild(grid);mat.appendChild(lbl);
-}
-
 /* ── detail panels ── */
 const DETS={
   vit:{
@@ -1989,11 +1840,12 @@ function lp(t,h1,h2){
   return'rgb('+~~(a[0]+(b[0]-a[0])*t)+','+~~(a[1]+(b[1]-a[1])*t)+','+~~(a[2]+(b[2]-a[2])*t)+')';
 }
 
-function drawTrain(m,cvId){
+function drawTrain(m,cvId,focus){
   var cv=document.getElementById(cvId||'cv-train-b');if(!cv)return;
   var ctx=cv.getContext('2d'),C=gc(),W=cv.width,H=cv.height;
   var P={t:28,r:120,b:40,l:52},cW=W-P.l-P.r,cH=H-P.t-P.b;
   var N=50,Y0=0.3,Y1=1.02;
+  var aFoc=!focus||focus==='A',bFoc=!focus||focus==='B';
   var xp=function(i){return P.l+i/(N-1)*cW;};
   var yp=function(v){return P.t+(1-(v-Y0)/(Y1-Y0))*cH;};
   ctx.clearRect(0,0,W,H);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
@@ -2029,16 +1881,20 @@ function drawTrain(m,cvId){
   }
   var Am=m3(HA[0][m],HA[1][m],HA[2][m]);
   var Bm=m3(HB[0][m],HB[1][m],HB[2][m]);
-  HA.forEach(function(s){dLine(s[m],C.cA,0.25,1,[4,3]);});
-  HB.forEach(function(s){dLine(s[m],C.cB,0.25,1,[4,3]);});
-  dLine(Am,C.cA,1,2.5);dLine(Bm,C.cB,1,2.5);
-  markBest(Am,C.cA);markBest(Bm,C.cB);
+  HA.forEach(function(s){dLine(s[m],C.cA,aFoc?0.25:0.08,1,[4,3]);});
+  HB.forEach(function(s){dLine(s[m],C.cB,bFoc?0.25:0.08,1,[4,3]);});
+  dLine(Am,C.cA,aFoc?1:0.35,2.5);dLine(Bm,C.cB,bFoc?1:0.35,2.5);
+  if(aFoc)markBest(Am,C.cA);
+  if(bFoc)markBest(Bm,C.cB);
   var LX=P.l+cW+10,LY=P.t+10;
   ctx.lineWidth=2.5;ctx.setLineDash([]);
+  ctx.globalAlpha=aFoc?1:0.35;
   ctx.strokeStyle=C.cA;ctx.beginPath();ctx.moveTo(LX,LY+6);ctx.lineTo(LX+22,LY+6);ctx.stroke();
-  ctx.fillStyle=C.fg;ctx.font='11px IBM Plex Sans,sans-serif';ctx.textAlign='left';ctx.fillText('Config A',LX+26,LY+10);
+  ctx.fillStyle=aFoc?C.fg:C.fg3;ctx.font='11px IBM Plex Sans,sans-serif';ctx.textAlign='left';ctx.fillText('Config A',LX+26,LY+10);
+  ctx.globalAlpha=bFoc?1:0.35;
   ctx.strokeStyle=C.cB;ctx.beginPath();ctx.moveTo(LX,LY+26);ctx.lineTo(LX+22,LY+26);ctx.stroke();
-  ctx.fillText('Config B',LX+26,LY+30);
+  ctx.fillStyle=bFoc?C.fg:C.fg3;ctx.fillText('Config B',LX+26,LY+30);
+  ctx.globalAlpha=1;
   ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.strokeStyle=C.fg3;
   ctx.beginPath();ctx.moveTo(LX,LY+46);ctx.lineTo(LX+22,LY+46);ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=C.fg3;ctx.font='10px IBM Plex Mono,monospace';ctx.fillText('seeds',LX+26,LY+50);
@@ -2119,23 +1975,23 @@ function drawMSTDist(){
 var resaInited=false;
 window.drawResACharts=function(){
   if(resaInited)return;resaInited=true;
-  drawTrain('f1','cv-train-a');
+  drawTrain('f1','cv-train-a','A');
   drawCM('cv-cma',CMA,'#1F4E8C','#6B9FE4');
 };
 var resbInited=false;
 window.drawResBCharts=function(){
   if(resbInited)return;resbInited=true;
-  drawTrain('f1','cv-train-b');
+  drawTrain('f1','cv-train-b','B');
   drawCM('cv-cmb',CMB,'#1F7A4A','#38A86C');
   drawMSTDist();
 };
 window.grafSwitchA=function(m){
   document.querySelectorAll('.ga-btn').forEach(function(b){b.classList.toggle('active',b.dataset.m===m);});
-  drawTrain(m,'cv-train-a');
+  drawTrain(m,'cv-train-a','A');
 };
 window.grafSwitchB=function(m){
   document.querySelectorAll('.gb-btn').forEach(function(b){b.classList.toggle('active',b.dataset.m===m);});
-  drawTrain(m,'cv-train-b');
+  drawTrain(m,'cv-train-b','B');
 };
 })();
 </script>
