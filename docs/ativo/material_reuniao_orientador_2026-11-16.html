@@ -269,7 +269,6 @@ li strong{color:var(--fg)}
   <button class="tab-btn res-btn" onclick="showTab('resa',this)">Config A — Resultados</button>
   <button class="tab-btn res-btn" onclick="showTab('resb',this)">Config B — Resultados</button>
   <button class="tab-btn res-btn" onclick="showTab('resc',this)">Config C — Resultados</button>
-  <button class="tab-btn res-btn" onclick="showTab('graf',this)">Gráficos</button>
 </nav>
 
 <div class="content">
@@ -1141,6 +1140,21 @@ li strong{color:var(--fg)}
   <div class="callout">
     <strong>Posição no SOTA:</strong> F1-macro=0,706 fica abaixo dos 75,7% do PaliGemma fine-tuned (2024). O objetivo da proposta não é bater o SOTA em acurácia — é demonstrar que é possível reduzir drasticamente a disparidade inter-grupo (DR: 0,636 → meta &gt;0,90) com uma adição mínima de parâmetros (+1,2M no Config B vs 28M do backbone).
   </div>
+
+  <div class="subsec" style="margin-top:16px">Curvas de treinamento — Config A · 3 seeds + média</div>
+  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+    <button class="tab-btn active ga-btn" data-m="f1" onclick="grafSwitchA('f1')" style="padding:5px 12px;font-size:12px">F1-macro</button>
+    <button class="tab-btn ga-btn" data-m="dr" onclick="grafSwitchA('dr')" style="padding:5px 12px;font-size:12px">Disparity Ratio</button>
+    <button class="tab-btn ga-btn" data-m="wf1" onclick="grafSwitchA('wf1')" style="padding:5px 12px;font-size:12px">Worst-class F1</button>
+  </div>
+  <canvas id="cv-train-a" width="1000" height="300" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
+  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Config A converge rapidamente (ep≈6, F1≈0,70) e estagna — sem condicionamento de tom, o backbone não supera o viés base do dataset. Config B mostrado em cinza como referência.</p>
+
+  <div class="subsec">Matriz de confusão — seed=42 (linhas normalizadas = recall por grupo)</div>
+  <div style="max-width:430px">
+    <canvas id="cv-cma" width="400" height="400" style="width:100%;aspect-ratio:1;display:block;border:1px solid var(--border);border-radius:6px"></canvas>
+  </div>
+  <p style="font-size:12px;color:var(--fg3);margin-top:8px">Confusão severa em <strong>Latino_Hispanic</strong> (confundido com White, Indian e Middle Eastern) e East Asian↔SE Asian.</p>
 </div><!-- /tab-resa -->
 
 <!-- ══════════════════════════ TAB — CONFIG B RESULTADOS ══════════════════════════ -->
@@ -1191,6 +1205,25 @@ li strong{color:var(--fg)}
   <div class="callout warn" style="margin-top:16px">
     <strong>Achado de auditoria — leakage em z̃:</strong> auditamos se o nosso sinal de condicionamento (z̃ = z_mst whitened) vaza informação sobre grupo racial. Resultado: Regressão Logística sobre z̃ → grupo: <strong>19% de acurácia</strong> (≈ chance para 7 classes = 14% — aparentemente seguro). Mas MLP(128,64) sobre z̃ → grupo: <strong>99,3%</strong>; GradientBoosting: <strong>99,7%</strong>. Interpretação: o <em>whitening</em> remove a média por grupo (leakage de 1ª ordem — componente linear), mas a estrutura de covariância de z̃ — as correlações entre as 10 dimensões — identifica o grupo quase perfeitamente via relações não-lineares. Consequência prática: o FiLM usa z̃ como proxy de tom de pele, mas está, em efeito, condicionando implicitamente em grupo racial. Isso não invalida o resultado — é defensável argumentar que usar informação de grupo para corrigir viés de grupo é eticamente justificado (cf. fairness through awareness). Mas precisa ser declarado explicitamente no paper com discussão ética, não escondido por trás do framing de "tom de pele contínuo".
   </div>
+
+  <div class="subsec" style="margin-top:16px">Curvas de treinamento — Config A vs Config B (3 seeds + média)</div>
+  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+    <button class="tab-btn active gb-btn" data-m="f1" onclick="grafSwitchB('f1')" style="padding:5px 12px;font-size:12px">F1-macro</button>
+    <button class="tab-btn gb-btn" data-m="dr" onclick="grafSwitchB('dr')" style="padding:5px 12px;font-size:12px">Disparity Ratio</button>
+    <button class="tab-btn gb-btn" data-m="wf1" onclick="grafSwitchB('wf1')" style="padding:5px 12px;font-size:12px">Worst-class F1</button>
+  </div>
+  <canvas id="cv-train-b" width="1000" height="300" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
+  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Config B atinge plateau alto já em ep≈10–14: todos os 3 seeds acima de 0,95 F1 e 0,92 DR, confirmando robustez à semente aleatória. Config A mostrado para comparação.</p>
+
+  <div class="subsec">Matriz de confusão — seed=42 (linhas normalizadas = recall por grupo)</div>
+  <div style="max-width:430px">
+    <canvas id="cv-cmb" width="400" height="400" style="width:100%;aspect-ratio:1;display:block;border:1px solid var(--border);border-radius:6px"></canvas>
+  </div>
+  <p style="font-size:12px;color:var(--fg3);margin-top:8px">Diagonal quase perfeita — FiLM + z̃_mst elimina confusões inter-grupo em todos os 7 grupos raciais.</p>
+
+  <div class="subsec">Distribuição MST por raça — média z_mst no conjunto de validação FairFace</div>
+  <canvas id="cv-mst-dist" width="1000" height="280" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
+  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Cada grupo racial tem <strong>assinatura MST distinta e biologicamente esperada</strong>: White concentra-se em tons 2–3; Black em tons 6–7; Indian/Latino/SE Asian em tom 5; East Asian/Middle Eastern em tons 3–4. Esta separação explica o ganho do FiLM e o leakage de covariância observado.</p>
 </div><!-- /tab-resb -->
 
 <script>
@@ -1239,39 +1272,6 @@ li strong{color:var(--fg)}
   </ul>
 </div><!-- /tab-resc -->
 
-<!-- ══════════════════════════ TAB GRÁFICOS ══════════════════════════ -->
-<div class="tab-panel" id="tab-graf">
-
-  <p class="sec-eye">Visualizações</p>
-  <h2 class="sec-title">Gráficos — Curvas de Treinamento · Matrizes de Confusão · Distribuição MST por Raça</h2>
-
-  <div class="subsec" style="margin-top:0">1. Curvas de treinamento — Config A vs Config B (3 seeds + média)</div>
-  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
-    <button class="tab-btn active g-btn" data-m="f1" onclick="grafSwitch('f1')" style="padding:5px 12px;font-size:12px">F1-macro</button>
-    <button class="tab-btn g-btn" data-m="dr" onclick="grafSwitch('dr')" style="padding:5px 12px;font-size:12px">Disparity Ratio</button>
-    <button class="tab-btn g-btn" data-m="wf1" onclick="grafSwitch('wf1')" style="padding:5px 12px;font-size:12px">Worst-class F1</button>
-  </div>
-  <canvas id="cv-train" width="1000" height="300" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
-  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Config A converge rapidamente (ep≈6, F1≈0,70) e estagna — sem condicionamento de tom, o backbone não supera o viés base do dataset. Config B atinge plateau alto já em ep≈10–14: todos os 3 seeds acima de 0,95 F1 e 0,92 DR, confirmando robustez à semente aleatória.</p>
-
-  <div class="subsec">2. Matrizes de confusão — seed=42 (linhas normalizadas = recall por grupo)</div>
-  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
-    <div style="flex:1;min-width:260px;text-align:center">
-      <div style="font-size:12px;font-weight:600;color:var(--c1);margin-bottom:6px">Config A — baseline (sem FiLM)</div>
-      <canvas id="cv-cma" width="400" height="400" style="width:100%;max-width:420px;aspect-ratio:1;display:block;margin:0 auto;border:1px solid var(--border);border-radius:6px"></canvas>
-    </div>
-    <div style="flex:1;min-width:260px;text-align:center">
-      <div style="font-size:12px;font-weight:600;color:var(--good);margin-bottom:6px">Config B — ConvNeXt + FiLM(z̃_mst)</div>
-      <canvas id="cv-cmb" width="400" height="400" style="width:100%;max-width:420px;aspect-ratio:1;display:block;margin:0 auto;border:1px solid var(--border);border-radius:6px"></canvas>
-    </div>
-  </div>
-  <p style="font-size:12px;color:var(--fg3);margin-top:8px">Config A: confusão severa em <strong>Latino_Hispanic</strong> (confundido com White, Indian e Middle Eastern) e East Asian↔SE Asian. Config B: diagonal quase perfeita — FiLM + z̃_mst elimina confusões inter-grupo em todos os 7 grupos raciais.</p>
-
-  <div class="subsec">3. Distribuição MST por raça — média z_mst no conjunto de validação FairFace</div>
-  <canvas id="cv-mst-dist" width="1000" height="280" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
-  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Cada grupo racial tem <strong>assinatura MST distinta e biologicamente esperada</strong>: White concentra-se em tons 2–3; Black em tons 6–7; Indian/Latino/SE Asian em tom 5; East Asian/Middle Eastern em tons 3–4. Esta separação explica o ganho do FiLM (z_mst fornece sinal discriminativo de tom) e o leakage observado — a covariância de z̃ identifica o grupo quasi-perfeitamente, mesmo após whitening de primeira ordem.</p>
-
-</div><!-- /tab-graf -->
 
 </div><!-- /.content -->
 
@@ -1606,7 +1606,8 @@ function showTab(id,btn){
   closeD();
   if(id==='clip'||id==='arq') buildSimMatrix();
   if(id==='mst') drawMSTCharts();
-  if(id==='graf') drawGrafCharts();
+  if(id==='resa') drawResACharts();
+  if(id==='resb') drawResBCharts();
   if(window.MathJax)MathJax.typesetPromise([document.getElementById('tab-'+id)]).catch(()=>{});
 }
 
@@ -1988,8 +1989,8 @@ function lp(t,h1,h2){
   return'rgb('+~~(a[0]+(b[0]-a[0])*t)+','+~~(a[1]+(b[1]-a[1])*t)+','+~~(a[2]+(b[2]-a[2])*t)+')';
 }
 
-function drawTrain(m){
-  var cv=document.getElementById('cv-train');if(!cv)return;
+function drawTrain(m,cvId){
+  var cv=document.getElementById(cvId||'cv-train-b');if(!cv)return;
   var ctx=cv.getContext('2d'),C=gc(),W=cv.width,H=cv.height;
   var P={t:28,r:120,b:40,l:52},cW=W-P.l-P.r,cH=H-P.t-P.b;
   var N=50,Y0=0.3,Y1=1.02;
@@ -2115,17 +2116,26 @@ function drawMSTDist(){
   ctx.textAlign='left';ctx.fillText('Tom MST:',lx+TON.length*20+4,ly+10);
 }
 
-var gInited=false;
-window.drawGrafCharts=function(){
-  if(gInited)return;gInited=true;
-  drawTrain('f1');
+var resaInited=false;
+window.drawResACharts=function(){
+  if(resaInited)return;resaInited=true;
+  drawTrain('f1','cv-train-a');
   drawCM('cv-cma',CMA,'#1F4E8C','#6B9FE4');
+};
+var resbInited=false;
+window.drawResBCharts=function(){
+  if(resbInited)return;resbInited=true;
+  drawTrain('f1','cv-train-b');
   drawCM('cv-cmb',CMB,'#1F7A4A','#38A86C');
   drawMSTDist();
 };
-window.grafSwitch=function(m){
-  document.querySelectorAll('.g-btn').forEach(function(b){b.classList.toggle('active',b.dataset.m===m);});
-  drawTrain(m);
+window.grafSwitchA=function(m){
+  document.querySelectorAll('.ga-btn').forEach(function(b){b.classList.toggle('active',b.dataset.m===m);});
+  drawTrain(m,'cv-train-a');
+};
+window.grafSwitchB=function(m){
+  document.querySelectorAll('.gb-btn').forEach(function(b){b.classList.toggle('active',b.dataset.m===m);});
+  drawTrain(m,'cv-train-b');
 };
 })();
 </script>
