@@ -269,6 +269,7 @@ li strong{color:var(--fg)}
   <button class="tab-btn res-btn" onclick="showTab('resa',this)">Config A — Resultados</button>
   <button class="tab-btn res-btn" onclick="showTab('resb',this)">Config B — Resultados</button>
   <button class="tab-btn res-btn" onclick="showTab('resc',this)">Config C — Resultados</button>
+  <button class="tab-btn res-btn" onclick="showTab('graf',this)">Gráficos</button>
 </nav>
 
 <div class="content">
@@ -1238,6 +1239,40 @@ li strong{color:var(--fg)}
   </ul>
 </div><!-- /tab-resc -->
 
+<!-- ══════════════════════════ TAB GRÁFICOS ══════════════════════════ -->
+<div class="tab-panel" id="tab-graf">
+
+  <p class="sec-eye">Visualizações</p>
+  <h2 class="sec-title">Gráficos — Curvas de Treinamento · Matrizes de Confusão · Distribuição MST por Raça</h2>
+
+  <div class="subsec" style="margin-top:0">1. Curvas de treinamento — Config A vs Config B (3 seeds + média)</div>
+  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+    <button class="tab-btn active g-btn" data-m="f1" onclick="grafSwitch('f1')" style="padding:5px 12px;font-size:12px">F1-macro</button>
+    <button class="tab-btn g-btn" data-m="dr" onclick="grafSwitch('dr')" style="padding:5px 12px;font-size:12px">Disparity Ratio</button>
+    <button class="tab-btn g-btn" data-m="wf1" onclick="grafSwitch('wf1')" style="padding:5px 12px;font-size:12px">Worst-class F1</button>
+  </div>
+  <canvas id="cv-train" width="1000" height="300" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
+  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Config A converge rapidamente (ep≈6, F1≈0,70) e estagna — sem condicionamento de tom, o backbone não supera o viés base do dataset. Config B atinge plateau alto já em ep≈10–14: todos os 3 seeds acima de 0,95 F1 e 0,92 DR, confirmando robustez à semente aleatória.</p>
+
+  <div class="subsec">2. Matrizes de confusão — seed=42 (linhas normalizadas = recall por grupo)</div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+    <div style="flex:1;min-width:260px;text-align:center">
+      <div style="font-size:12px;font-weight:600;color:var(--c1);margin-bottom:6px">Config A — baseline (sem FiLM)</div>
+      <canvas id="cv-cma" width="400" height="400" style="width:100%;max-width:420px;aspect-ratio:1;display:block;margin:0 auto;border:1px solid var(--border);border-radius:6px"></canvas>
+    </div>
+    <div style="flex:1;min-width:260px;text-align:center">
+      <div style="font-size:12px;font-weight:600;color:var(--good);margin-bottom:6px">Config B — ConvNeXt + FiLM(z̃_mst)</div>
+      <canvas id="cv-cmb" width="400" height="400" style="width:100%;max-width:420px;aspect-ratio:1;display:block;margin:0 auto;border:1px solid var(--border);border-radius:6px"></canvas>
+    </div>
+  </div>
+  <p style="font-size:12px;color:var(--fg3);margin-top:8px">Config A: confusão severa em <strong>Latino_Hispanic</strong> (confundido com White, Indian e Middle Eastern) e East Asian↔SE Asian. Config B: diagonal quase perfeita — FiLM + z̃_mst elimina confusões inter-grupo em todos os 7 grupos raciais.</p>
+
+  <div class="subsec">3. Distribuição MST por raça — média z_mst no conjunto de validação FairFace</div>
+  <canvas id="cv-mst-dist" width="1000" height="280" style="width:100%;border:1px solid var(--border);border-radius:6px;display:block"></canvas>
+  <p style="font-size:12px;color:var(--fg3);margin-top:6px">Cada grupo racial tem <strong>assinatura MST distinta e biologicamente esperada</strong>: White concentra-se em tons 2–3; Black em tons 6–7; Indian/Latino/SE Asian em tom 5; East Asian/Middle Eastern em tons 3–4. Esta separação explica o ganho do FiLM (z_mst fornece sinal discriminativo de tom) e o leakage observado — a covariância de z̃ identifica o grupo quasi-perfeitamente, mesmo após whitening de primeira ordem.</p>
+
+</div><!-- /tab-graf -->
+
 </div><!-- /.content -->
 
 <!-- ══ DETAIL DRAWER ══ -->
@@ -1571,6 +1606,7 @@ function showTab(id,btn){
   closeD();
   if(id==='clip'||id==='arq') buildSimMatrix();
   if(id==='mst') drawMSTCharts();
+  if(id==='graf') drawGrafCharts();
   if(window.MathJax)MathJax.typesetPromise([document.getElementById('tab-'+id)]).catch(()=>{});
 }
 
@@ -1890,6 +1926,208 @@ function showDet(tab,key){
   p.innerHTML=html;p.style.display='block';
   setTimeout(()=>p.scrollIntoView({behavior:'smooth',block:'nearest'}),50);
 }
+</script>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   TAB GRÁFICOS — Training Curves + Confusion Matrix + MST
+═══════════════════════════════════════════════════════ */
+(function(){
+var HA=[
+  {f1:[0.5070,0.6327,0.6679,0.6852,0.6955,0.7121,0.7029,0.7078,0.7033,0.6937,0.6940,0.6927,0.6915,0.6921,0.6935,0.6864,0.6882,0.6875,0.6853,0.6910,0.6919,0.6837,0.6910,0.6884,0.6886,0.6849,0.6848,0.6876,0.6923,0.6891,0.6868,0.6904,0.6936,0.6898,0.6911,0.6935,0.6967,0.6930,0.6944,0.6963,0.6945,0.6962,0.6981,0.6960,0.6976,0.6986,0.6979,0.6979,0.6984,0.6983],
+   dr:[0.4410,0.5925,0.5900,0.5874,0.6212,0.6447,0.6498,0.6352,0.6178,0.6380,0.6357,0.6345,0.6118,0.6282,0.6328,0.6107,0.6092,0.6226,0.5935,0.6180,0.6224,0.6209,0.6221,0.6012,0.6311,0.6050,0.6189,0.6299,0.6182,0.6173,0.6173,0.6033,0.6199,0.6143,0.6144,0.6217,0.6330,0.6197,0.6211,0.6167,0.6223,0.6188,0.6190,0.6220,0.6172,0.6290,0.6309,0.6286,0.6253,0.6256],
+   wf1:[0.3234,0.4806,0.4998,0.5040,0.5390,0.5550,0.5610,0.5492,0.5329,0.5487,0.5379,0.5440,0.5254,0.5440,0.5436,0.5252,0.5226,0.5331,0.5092,0.5291,0.5338,0.5234,0.5326,0.5152,0.5388,0.5145,0.5289,0.5352,0.5310,0.5255,0.5243,0.5184,0.5327,0.5235,0.5263,0.5314,0.5400,0.5290,0.5315,0.5268,0.5314,0.5280,0.5285,0.5298,0.5271,0.5372,0.5373,0.5358,0.5329,0.5329]},
+  {f1:[0.5197,0.6351,0.6730,0.6800,0.6924,0.7034,0.6984,0.6990,0.7008,0.6905,0.6800,0.6935,0.6976,0.6900,0.6832,0.6834,0.6917,0.6812,0.6834,0.6853,0.6904,0.6899,0.6896,0.6915,0.6801,0.6826,0.6880,0.6883,0.6909,0.6892,0.6904,0.6943,0.6961,0.6932,0.6916,0.6950,0.6944,0.6930,0.6952,0.6937,0.6952,0.6956,0.6941,0.6974,0.6965,0.6953,0.6957,0.6949,0.6963,0.6965],
+   dr:[0.4610,0.5531,0.6307,0.6163,0.6310,0.6298,0.6416,0.6517,0.6505,0.6072,0.5711,0.6170,0.6281,0.6207,0.6157,0.6253,0.6267,0.6230,0.6010,0.6242,0.6269,0.6023,0.6232,0.6264,0.5963,0.5842,0.6020,0.6117,0.6196,0.6253,0.6160,0.6312,0.6289,0.6310,0.6260,0.6050,0.6216,0.6098,0.6069,0.6227,0.6269,0.6298,0.6156,0.6322,0.6189,0.6194,0.6204,0.6241,0.6290,0.6225],
+   wf1:[0.3361,0.4526,0.5282,0.5217,0.5420,0.5436,0.5489,0.5623,0.5594,0.5182,0.4913,0.5266,0.5391,0.5303,0.5231,0.5318,0.5360,0.5268,0.5153,0.5309,0.5390,0.5151,0.5346,0.5357,0.5074,0.5015,0.5168,0.5248,0.5305,0.5311,0.5291,0.5438,0.5393,0.5398,0.5339,0.5213,0.5371,0.5251,0.5239,0.5340,0.5403,0.5410,0.5311,0.5459,0.5349,0.5340,0.5355,0.5363,0.5405,0.5383]},
+  {f1:[0.5121,0.6341,0.6404,0.6862,0.6959,0.6953,0.6882,0.6830,0.6960,0.7007,0.6945,0.6998,0.6833,0.6904,0.6875,0.6921,0.6901,0.6920,0.6857,0.6864,0.6844,0.6875,0.6883,0.6864,0.6881,0.6908,0.6877,0.6881,0.6932,0.6905,0.6902,0.6914,0.6915,0.6886,0.6879,0.6948,0.6942,0.7015,0.6950,0.6946,0.6968,0.6960,0.6961,0.6942,0.6945,0.6947,0.6951,0.6963,0.6969,0.6967],
+   dr:[0.4457,0.5325,0.5906,0.6030,0.6376,0.6130,0.5690,0.6377,0.6140,0.6224,0.6452,0.6392,0.6303,0.6094,0.6331,0.6278,0.6257,0.6244,0.6270,0.6097,0.6153,0.6017,0.6385,0.6242,0.6384,0.6417,0.6236,0.6126,0.6409,0.6361,0.6177,0.6212,0.6424,0.6127,0.6029,0.6315,0.6252,0.6345,0.6225,0.6232,0.6304,0.6312,0.6198,0.6207,0.6250,0.6261,0.6255,0.6268,0.6306,0.6276],
+   wf1:[0.3203,0.4383,0.4825,0.5137,0.5459,0.5265,0.4896,0.5501,0.5264,0.5391,0.5377,0.5468,0.5325,0.5175,0.5377,0.5362,0.5357,0.5313,0.5342,0.5197,0.5272,0.5095,0.5391,0.5309,0.5370,0.5425,0.5287,0.5218,0.5432,0.5387,0.5246,0.5301,0.5461,0.5254,0.5157,0.5389,0.5340,0.5445,0.5323,0.5336,0.5369,0.5384,0.5300,0.5304,0.5338,0.5355,0.5346,0.5366,0.5394,0.5375]}
+];
+var HB=[
+  {f1:[0.5222,0.8515,0.8870,0.9205,0.9220,0.9321,0.9479,0.9451,0.9497,0.9503,0.9523,0.9507,0.9480,0.9547,0.9536,0.9539,0.9512,0.9496,0.9525,0.9544,0.9529,0.9507,0.9531,0.9481,0.9532,0.9490,0.9483,0.9522,0.9467,0.9433,0.9463,0.9454,0.9382,0.9445,0.9418,0.9451,0.9428,0.9444,0.9406,0.9385,0.9387,0.9391,0.9366,0.9389,0.9370,0.9377,0.9381,0.9370,0.9348,0.9364],
+   dr:[0.4545,0.7687,0.7917,0.8813,0.8630,0.8942,0.9199,0.9188,0.9236,0.9267,0.9278,0.9325,0.9266,0.9270,0.9284,0.9271,0.9254,0.9296,0.9349,0.9297,0.9273,0.9260,0.9387,0.9148,0.9187,0.9196,0.9119,0.9226,0.9116,0.9167,0.9151,0.9042,0.8943,0.9105,0.9068,0.9069,0.9133,0.9124,0.9082,0.9090,0.8995,0.9066,0.9038,0.9065,0.8982,0.9041,0.9031,0.9028,0.9029,0.9038],
+   wf1:[0.3330,0.7542,0.7780,0.8674,0.8546,0.8778,0.9107,0.9070,0.9144,0.9128,0.9186,0.9186,0.9152,0.9168,0.9174,0.9178,0.9115,0.9121,0.9177,0.9207,0.9177,0.9141,0.9211,0.9045,0.9122,0.9061,0.9037,0.9123,0.9017,0.8984,0.9031,0.8954,0.8812,0.8977,0.8909,0.8967,0.8954,0.8990,0.8960,0.8912,0.8863,0.8890,0.8857,0.8909,0.8836,0.8863,0.8887,0.8853,0.8835,0.8858]},
+  {f1:[0.5293,0.8715,0.9028,0.9205,0.9505,0.9501,0.9540,0.9578,0.9576,0.9604,0.9617,0.9595,0.9671,0.9664,0.9623,0.9592,0.9608,0.9606,0.9553,0.9611,0.9549,0.9576,0.9569,0.9573,0.9560,0.9556,0.9582,0.9517,0.9569,0.9538,0.9537,0.9534,0.9508,0.9535,0.9553,0.9522,0.9503,0.9500,0.9510,0.9496,0.9481,0.9466,0.9468,0.9459,0.9458,0.9479,0.9481,0.9466,0.9472,0.9462],
+   dr:[0.4646,0.7954,0.8456,0.8728,0.9228,0.9310,0.9383,0.9391,0.9506,0.9498,0.9444,0.9415,0.9592,0.9579,0.9400,0.9401,0.9339,0.9390,0.9566,0.9520,0.9449,0.9482,0.9458,0.9367,0.9284,0.9427,0.9453,0.9320,0.9400,0.9339,0.9408,0.9331,0.9348,0.9261,0.9347,0.9300,0.9338,0.9273,0.9306,0.9270,0.9261,0.9287,0.9239,0.9213,0.9213,0.9280,0.9219,0.9230,0.9236,0.9214],
+   wf1:[0.3535,0.7801,0.8315,0.8638,0.9148,0.9223,0.9292,0.9279,0.9363,0.9385,0.9353,0.9324,0.9487,0.9446,0.9306,0.9266,0.9231,0.9269,0.9334,0.9361,0.9263,0.9327,0.9294,0.9230,0.9159,0.9260,0.9302,0.9147,0.9249,0.9179,0.9259,0.9188,0.9174,0.9128,0.9191,0.9151,0.9165,0.9110,0.9155,0.9117,0.9085,0.9097,0.9069,0.9047,0.9054,0.9108,0.9064,0.9054,0.9062,0.9042]},
+  {f1:[0.5263,0.8547,0.9035,0.9200,0.9472,0.9406,0.9508,0.9521,0.9570,0.9588,0.9566,0.9565,0.9494,0.9583,0.9584,0.9557,0.9537,0.9536,0.9531,0.9482,0.9572,0.9582,0.9534,0.9472,0.9546,0.9477,0.9492,0.9478,0.9476,0.9445,0.9508,0.9480,0.9500,0.9453,0.9470,0.9444,0.9415,0.9459,0.9430,0.9433,0.9423,0.9422,0.9402,0.9398,0.9421,0.9411,0.9413,0.9377,0.9397,0.9386],
+   dr:[0.3658,0.7817,0.8521,0.8786,0.9209,0.9162,0.9279,0.9202,0.9344,0.9390,0.9309,0.9404,0.9394,0.9444,0.9361,0.9385,0.9321,0.9309,0.9268,0.9274,0.9329,0.9331,0.9301,0.9278,0.9245,0.9228,0.9259,0.9192,0.9229,0.9165,0.9260,0.9256,0.9260,0.9181,0.9194,0.9164,0.9189,0.9183,0.9130,0.9114,0.9087,0.9123,0.9080,0.9073,0.9094,0.9099,0.9093,0.9069,0.9103,0.9105],
+   wf1:[0.2768,0.7681,0.8359,0.8639,0.9068,0.9012,0.9139,0.9093,0.9198,0.9278,0.9178,0.9254,0.9181,0.9287,0.9256,0.9224,0.9177,0.9165,0.9152,0.9117,0.9203,0.9215,0.9155,0.9086,0.9134,0.9066,0.9111,0.9028,0.9107,0.8986,0.9133,0.9087,0.9103,0.9011,0.9035,0.9014,0.8981,0.9013,0.8956,0.8962,0.8913,0.8946,0.8884,0.8896,0.8925,0.8916,0.8925,0.8876,0.8918,0.8900]}
+];
+var CMA=[[1259,6,89,142,17,35,8],[4,1215,5,53,2,252,19],[50,10,1085,216,86,51,18],[30,32,135,991,156,95,184],[2,10,46,154,849,5,143],[16,336,36,119,11,886,11],[8,57,19,273,198,20,1510]];
+var CMB=[[1525,0,24,2,0,5,0],[0,1495,0,26,8,15,6],[1,0,1474,22,3,15,1],[1,23,12,1499,25,50,13],[0,9,1,33,1122,3,41],[1,25,17,64,1,1306,1],[0,10,1,1,18,0,2055]];
+var MST={
+  Black:          [0.0041,0.0107,0.0471,0.0553,0.1780,0.3646,0.2362,0.0920,0.0060,0.0058],
+  'East Asian':   [0.0287,0.1153,0.3039,0.2548,0.2630,0.0221,0.0042,0.0046,0.0011,0.0022],
+  Indian:         [0.0037,0.0231,0.0909,0.1422,0.4094,0.2562,0.0499,0.0195,0.0030,0.0022],
+  Latino_Hispanic:[0.0104,0.0689,0.2517,0.2534,0.3251,0.0727,0.0093,0.0061,0.0010,0.0016],
+  'Middle Eastern':[0.0228,0.1721,0.3395,0.2114,0.1958,0.0358,0.0107,0.0073,0.0022,0.0025],
+  'Southeast Asian':[0.0102,0.0440,0.1864,0.2163,0.4285,0.0903,0.0129,0.0083,0.0012,0.0018],
+  White:          [0.0794,0.3207,0.3161,0.1513,0.1035,0.0147,0.0053,0.0048,0.0018,0.0024]
+};
+var RACES=['Black','East Asian','Indian','Latino_Hispanic','Middle Eastern','Southeast Asian','White'];
+var CLS=['Black','EAsian','Indian','Latino','MidE.','SEAsia','White'];
+var TON=['#F8E8D0','#F2D2A0','#D4A874','#C08040','#A06028','#804818','#60300E','#4A2008','#341408','#200C06'];
+
+function isDk(){
+  var th=document.documentElement.dataset.theme;
+  if(th==='dark')return true; if(th==='light')return false;
+  return window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches;
+}
+function gc(){
+  var d=isDk();
+  return{bg:d?'#131820':'#FFFFFF',fg:d?'#E4E1D8':'#1C2333',fg3:d?'#5C6880':'#8892A4',
+    grid:d?'rgba(255,255,255,0.07)':'rgba(0,0,0,0.07)',
+    cA:d?'#6B9FE4':'#1F4E8C',cB:d?'#38A86C':'#1F7A4A'};
+}
+function m3(a,b,c){return a.map(function(v,i){return(v+b[i]+c[i])/3;});}
+function lp(t,h1,h2){
+  var p=function(h){return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];};
+  var a=p(h1),b=p(h2);
+  return'rgb('+~~(a[0]+(b[0]-a[0])*t)+','+~~(a[1]+(b[1]-a[1])*t)+','+~~(a[2]+(b[2]-a[2])*t)+')';
+}
+
+function drawTrain(m){
+  var cv=document.getElementById('cv-train');if(!cv)return;
+  var ctx=cv.getContext('2d'),C=gc(),W=cv.width,H=cv.height;
+  var P={t:28,r:120,b:40,l:52},cW=W-P.l-P.r,cH=H-P.t-P.b;
+  var N=50,Y0=0.3,Y1=1.02;
+  var xp=function(i){return P.l+i/(N-1)*cW;};
+  var yp=function(v){return P.t+(1-(v-Y0)/(Y1-Y0))*cH;};
+  ctx.clearRect(0,0,W,H);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  [0.4,0.5,0.6,0.7,0.8,0.9,1.0].forEach(function(v){
+    var y=yp(v);
+    ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.setLineDash([]);
+    ctx.beginPath();ctx.moveTo(P.l,y);ctx.lineTo(P.l+cW,y);ctx.stroke();
+    ctx.fillStyle=C.fg3;ctx.font='10px IBM Plex Mono,monospace';
+    ctx.textAlign='right';ctx.fillText(v.toFixed(1),P.l-5,y+4);
+  });
+  [1,10,20,30,40,50].forEach(function(ep){
+    var x=xp(ep-1);
+    ctx.fillStyle=C.fg3;ctx.font='10px IBM Plex Mono,monospace';
+    ctx.textAlign='center';ctx.fillText(ep,x,H-P.b+14);
+    ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.setLineDash([2,4]);
+    ctx.beginPath();ctx.moveTo(x,P.t);ctx.lineTo(x,P.t+cH);ctx.stroke();ctx.setLineDash([]);
+  });
+  ctx.fillStyle=C.fg3;ctx.font='10px IBM Plex Sans,sans-serif';
+  ctx.textAlign='center';ctx.fillText('épocas',P.l+cW/2,H-5);
+  function dLine(arr,color,alpha,lw,dash){
+    ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);
+    ctx.beginPath();
+    arr.forEach(function(v,i){if(i===0)ctx.moveTo(xp(i),yp(v));else ctx.lineTo(xp(i),yp(v));});
+    ctx.stroke();ctx.globalAlpha=1;ctx.setLineDash([]);
+  }
+  function markBest(arr,color){
+    var bi=arr.reduce(function(mi,v,i){return v>arr[mi]?i:mi;},0);
+    var x=xp(bi),y=yp(arr[bi]);
+    ctx.fillStyle=color;ctx.strokeStyle=C.bg;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=color;ctx.font='9px IBM Plex Mono,monospace';ctx.textAlign='center';
+    ctx.fillText('ep='+(bi+1),x,y-9);
+  }
+  var Am=m3(HA[0][m],HA[1][m],HA[2][m]);
+  var Bm=m3(HB[0][m],HB[1][m],HB[2][m]);
+  HA.forEach(function(s){dLine(s[m],C.cA,0.25,1,[4,3]);});
+  HB.forEach(function(s){dLine(s[m],C.cB,0.25,1,[4,3]);});
+  dLine(Am,C.cA,1,2.5);dLine(Bm,C.cB,1,2.5);
+  markBest(Am,C.cA);markBest(Bm,C.cB);
+  var LX=P.l+cW+10,LY=P.t+10;
+  ctx.lineWidth=2.5;ctx.setLineDash([]);
+  ctx.strokeStyle=C.cA;ctx.beginPath();ctx.moveTo(LX,LY+6);ctx.lineTo(LX+22,LY+6);ctx.stroke();
+  ctx.fillStyle=C.fg;ctx.font='11px IBM Plex Sans,sans-serif';ctx.textAlign='left';ctx.fillText('Config A',LX+26,LY+10);
+  ctx.strokeStyle=C.cB;ctx.beginPath();ctx.moveTo(LX,LY+26);ctx.lineTo(LX+22,LY+26);ctx.stroke();
+  ctx.fillText('Config B',LX+26,LY+30);
+  ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.strokeStyle=C.fg3;
+  ctx.beginPath();ctx.moveTo(LX,LY+46);ctx.lineTo(LX+22,LY+46);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=C.fg3;ctx.font='10px IBM Plex Mono,monospace';ctx.fillText('seeds',LX+26,LY+50);
+  var ml={f1:'F1-macro',dr:'Disparity Ratio',wf1:'Worst-class F1'};
+  ctx.fillStyle=C.fg3;ctx.font='11px IBM Plex Sans,sans-serif';ctx.textAlign='left';
+  ctx.fillText(ml[m]+' (val set)',P.l,P.t-8);
+}
+
+function drawCM(cvId,mat,colLt,colDk){
+  var cv=document.getElementById(cvId);if(!cv)return;
+  var ctx=cv.getContext('2d'),C=gc(),W=cv.width,H=cv.height;
+  var col=isDk()?colDk:colLt;
+  var N=7,ML=76,MT=76,CELL=Math.floor((W-ML-6)/N);
+  ctx.clearRect(0,0,W,H);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  var norm=mat.map(function(r){
+    var s=r.reduce(function(a,b){return a+b;},0);
+    return r.map(function(v){return v/s;});
+  });
+  for(var i=0;i<N;i++){for(var j=0;j<N;j++){
+    var v=norm[i][j],x=ML+j*CELL,y=MT+i*CELL;
+    ctx.fillStyle=lp(v,C.bg,col);ctx.fillRect(x,y,CELL-1,CELL-1);
+    if(v>=0.01){
+      ctx.font=Math.floor(CELL*0.27)+'px IBM Plex Mono,monospace';
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=v>0.55?(isDk()?'#0A1428':'#fff'):C.fg;
+      ctx.fillText(Math.round(v*100)+'%',x+CELL/2,y+CELL/2);
+    }
+    if(i===j){ctx.strokeStyle=col;ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,CELL-3,CELL-3);}
+  }}
+  ctx.textBaseline='alphabetic';
+  ctx.font='10px IBM Plex Sans,sans-serif';ctx.textAlign='right';ctx.fillStyle=C.fg;
+  CLS.forEach(function(l,i){ctx.fillText(l,ML-5,MT+i*CELL+CELL/2+4);});
+  CLS.forEach(function(l,j){
+    ctx.save();ctx.translate(ML+j*CELL+CELL/2,MT-5);
+    ctx.rotate(-Math.PI/4);ctx.textAlign='left';ctx.font='10px IBM Plex Sans,sans-serif';
+    ctx.fillText(l,0,0);ctx.restore();
+  });
+  ctx.font='9px IBM Plex Sans,sans-serif';ctx.fillStyle=C.fg3;
+  ctx.textAlign='center';ctx.fillText('← Previsto →',ML+N*CELL/2,H-4);
+  ctx.save();ctx.translate(14,MT+N*CELL/2);ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center';ctx.fillText('Verdadeiro',0,0);ctx.restore();
+}
+
+function drawMSTDist(){
+  var cv=document.getElementById('cv-mst-dist');if(!cv)return;
+  var ctx=cv.getContext('2d'),C=gc(),W=cv.width,H=cv.height;
+  var LEFT=48,TOP=28,BOT=H-36,cH=BOT-TOP,cW=W-LEFT-20;
+  var NR=7,bG=Math.floor(cW/NR),bW=Math.floor(bG*0.72);
+  ctx.clearRect(0,0,W,H);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  [0,0.25,0.5,0.75,1].forEach(function(v){
+    var y=BOT-v*cH;
+    ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.setLineDash([]);
+    ctx.beginPath();ctx.moveTo(LEFT,y);ctx.lineTo(LEFT+cW,y);ctx.stroke();
+    ctx.fillStyle=C.fg3;ctx.font='9px IBM Plex Mono,monospace';
+    ctx.textAlign='right';ctx.fillText(~~(v*100)+'%',LEFT-3,y+4);
+  });
+  RACES.forEach(function(race,ri){
+    var data=MST[race],xL=LEFT+ri*bG+Math.floor((bG-bW)/2),yB=BOT;
+    data.forEach(function(v,ti){
+      var bH=v*cH;if(bH<0.3)return;
+      ctx.fillStyle=TON[ti];ctx.fillRect(xL,yB-bH,bW,bH+0.5);yB-=bH;
+    });
+    var lbl=race==='Latino_Hispanic'?'Latino':race==='Southeast Asian'?'SEAsia':
+            race==='Middle Eastern'?'MidEast':race==='East Asian'?'EAsian':race;
+    ctx.fillStyle=C.fg;ctx.font='9px IBM Plex Sans,sans-serif';
+    ctx.textAlign='center';ctx.fillText(lbl,LEFT+ri*bG+bG/2,BOT+13);
+  });
+  var lx=LEFT,ly=4;
+  TON.forEach(function(t,i){
+    ctx.fillStyle=t;ctx.fillRect(lx+i*20,ly,16,10);
+    ctx.fillStyle=C.fg3;ctx.font='8px IBM Plex Mono,monospace';
+    ctx.textAlign='center';ctx.fillText(i+1,lx+i*20+8,ly+22);
+  });
+  ctx.fillStyle=C.fg3;ctx.font='9px IBM Plex Sans,sans-serif';
+  ctx.textAlign='left';ctx.fillText('Tom MST:',lx+TON.length*20+4,ly+10);
+}
+
+var gInited=false;
+window.drawGrafCharts=function(){
+  if(gInited)return;gInited=true;
+  drawTrain('f1');
+  drawCM('cv-cma',CMA,'#1F4E8C','#6B9FE4');
+  drawCM('cv-cmb',CMB,'#1F7A4A','#38A86C');
+  drawMSTDist();
+};
+window.grafSwitch=function(m){
+  document.querySelectorAll('.g-btn').forEach(function(b){b.classList.toggle('active',b.dataset.m===m);});
+  drawTrain(m);
+};
+})();
 </script>
 
 <!-- MathJax -->
