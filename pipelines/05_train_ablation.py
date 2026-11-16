@@ -62,7 +62,13 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 # Dataset com sinal MST opcional                                              #
 # --------------------------------------------------------------------------- #
 class FairFaceMSTDataset(Dataset):
-    """FairFace com vetor MST 10-dim opcional (para configs B e C)."""
+    """FairFace com vetor MST 10-dim opcional (para configs B e C).
+
+    Se `whitening_means` for fornecido (dict race→np.array(10,) calculado
+    no treino), z_mst é centralizado por grupo racial: z̃ = z − μ_r.
+    Isso remove informação entre grupos (proxy de raça) e preserva apenas
+    variação INTRA-grupo de tom de pele — o sinal relevante para o FiLM.
+    """
 
     def __init__(
         self,
@@ -70,22 +76,30 @@ class FairFaceMSTDataset(Dataset):
         labels_df: pd.DataFrame,
         mst_df: Optional[pd.DataFrame],
         transform: transforms.Compose,
+        whitening_means: Optional[dict] = None,
     ):
         self.images_root = Path(images_root)
         self.files = labels_df["file"].tolist()
+        self.races = labels_df["race"].tolist()
         # FairFace: 7 raças; converter para índice 0..6
         class_names = sorted(labels_df["race"].unique().tolist())
         self.class_to_idx = {c: i for i, c in enumerate(class_names)}
-        self.labels = [self.class_to_idx[r] for r in labels_df["race"]]
+        self.labels = [self.class_to_idx[r] for r in self.races]
         self.transform = transform
+        self.whitening_means: Optional[dict] = whitening_means
         self.mst_lookup: dict[str, np.ndarray] = {}
         if mst_df is not None:
             for _, row in mst_df.iterrows():
-                key = Path(row["path"]).name
+                key = row["path"]  # caminho completo evita colisão train/val
                 probs = np.array(
                     [row[f"p_{i}"] for i in range(1, 11)], dtype=np.float32
                 )
                 self.mst_lookup[key] = probs
+            n_found = sum(1 for f in self.files if f in self.mst_lookup)
+            logger.info(
+                "MST lookup: %d/%d imagens com z_mst, %d usarão fallback",
+                n_found, len(self.files), len(self.files) - n_found,
+            )
 
     def __len__(self) -> int:
         return len(self.files)
@@ -99,12 +113,42 @@ class FairFaceMSTDataset(Dataset):
         x = self.transform(img)
         y = int(self.labels[idx])
         if self.mst_lookup:
-            z = self.mst_lookup.get(Path(rel).name)
-            if z is None:
-                # fallback: uniforme
-                z = np.ones(10, dtype=np.float32) / 10.0
-            return x, y, torch.from_numpy(z)
+            z_raw = self.mst_lookup.get(rel)
+            if self.whitening_means is not None:
+                # z̃ = z − μ_r  (apenas variação intra-grupo)
+                mu = self.whitening_means.get(
+                    self.races[idx], np.zeros(10, dtype=np.float32)
+                )
+                z = (z_raw - mu) if z_raw is not None else np.zeros(10, dtype=np.float32)
+            else:
+                z = z_raw if z_raw is not None else np.ones(10, dtype=np.float32) / 10.0
+            return x, y, torch.from_numpy(z.astype(np.float32))
         return x, y
+
+
+def compute_whitening_means(
+    train_labels_df: pd.DataFrame,
+    mst_df: pd.DataFrame,
+) -> dict[str, np.ndarray]:
+    """Calcula média de z_mst por grupo racial usando APENAS o conjunto de treino.
+
+    O resultado é passado para ambos os datasets (treino e validação) para que
+    o FiLM condicione em variação intra-grupo (z̃ = z − μ_r), não em
+    informação entre grupos (que seria proxy do label de raça).
+    """
+    p_cols = [f"p_{i}" for i in range(1, 11)]
+    merged = (
+        train_labels_df[["file", "race"]]
+        .rename(columns={"file": "path"})
+        .merge(mst_df[["path"] + p_cols], on="path", how="inner")
+    )
+    means = merged.groupby("race")[p_cols].mean()
+    result = {race: means.loc[race].values.astype(np.float32) for race in means.index}
+    logger.info(
+        "Whitening means computados para %d grupos raciais a partir de %d imagens",
+        len(result), len(merged),
+    )
+    return result
 
 
 def _eval_transform() -> transforms.Compose:
@@ -138,6 +182,9 @@ def build_model_for_config(config_id: str, num_classes: int = FAIRFACE_CLASSES) 
         return bb
     if config_id == "B":
         bb = convnext_tiny(weights=ConvNeXt_Tiny_Weights.DEFAULT)
+        # Remover head original do backbone — nunca é chamado pelo wrapper FiLM
+        bb.avgpool = nn.Identity()
+        bb.classifier = nn.Identity()
         return wrap_convnext_with_film(bb, cond_dim=10, num_classes=num_classes)
     if config_id == "C":
         return CLIPViTWithFiLM(cond_dim=10, num_classes=num_classes)
@@ -170,14 +217,105 @@ def train_one_config(
     seed: int,
     patience: int = EARLY_STOPPING_PATIENCE,
     clip_ensembler: Optional[CLIPPromptEnsembler] = None,
+    head_dropout: float = 0.2,
+    label_smoothing: float = 0.1,
+    class_weights: Optional[torch.Tensor] = None,
 ) -> dict:
     _set_seed(seed)
-    model = build_model_for_config(config_id).to(device)
-    loss_fn = nn.CrossEntropyLoss()
+    model = build_model_for_config(config_id)
+
+    # Dropout na cabeça classificadora — regularização para fine-tuning
+    # (Yu et al. CVPR 2024: InceptionNeXt usa p=0.5; aqui p=0.2 por dataset menor)
+    if head_dropout > 0.0:
+        if config_id == "A":
+            in_f = model.classifier[-1].in_features
+            model.classifier[-1] = nn.Sequential(
+                nn.Dropout(p=head_dropout),
+                nn.Linear(in_f, FAIRFACE_CLASSES),
+            )
+        elif config_id in ("B", "C"):
+            head = getattr(model, "head", None)
+            if isinstance(head, nn.Linear):
+                # Config C: head é Linear(512→7) diretamente
+                in_f = head.in_features
+                out_f = head.out_features
+                model.head = nn.Sequential(
+                    nn.Dropout(p=head_dropout),
+                    nn.Linear(in_f, out_f),
+                )
+            elif isinstance(head, nn.Sequential):
+                # Config B: head é Sequential(AvgPool, Flatten, LayerNorm, Linear)
+                # Inserir dropout antes do último Linear
+                layers = list(head.children())
+                last_linear_idx = max(
+                    (i for i, lyr in enumerate(layers) if isinstance(lyr, nn.Linear)),
+                    default=None,
+                )
+                if last_linear_idx is not None:
+                    new_layers = (
+                        layers[:last_linear_idx]
+                        + [nn.Dropout(p=head_dropout)]
+                        + layers[last_linear_idx:]
+                    )
+                    model.head = nn.Sequential(*new_layers)
+
+    model = model.to(device)
+    # Class weights — compensa desequilíbrio de classes (Kuznetsova et al. 2020)
+    # Label smoothing — Müller, Kornblith & Hinton NeurIPS 2019 (ε=0.1)
+    cw = class_weights.to(device) if class_weights is not None else None
+    loss_fn = nn.CrossEntropyLoss(weight=cw, label_smoothing=label_smoothing)
+
+    # ------------------------------------------------------------------ #
+    # Sanity checks — executados uma única vez no início do treino         #
+    # ------------------------------------------------------------------ #
+    total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    logger.info("SANITY cfg=%s seed=%d total_params=%d", config_id, seed, total_params)
+    logger.info(
+        "SANITY regularization: weight_decay=%.2e head_dropout=%.2f label_smoothing=%.2f class_weights=%s",
+        weight_decay, head_dropout, label_smoothing,
+        "yes" if class_weights is not None else "no",
+    )
+
+    if config_id in ("B", "C"):
+        # 1) FiLM em init-identidade (γ≈1, β≈0)
+        assert hasattr(model, "film_layer"), "ERRO: model não tem film_layer"
+        is_id = model.film_layer.is_identity_at_init()
+        logger.info("SANITY FiLM init-identity=%s (esperado True)", is_id)
+        assert is_id, "ERRO: FiLM não iniciou como identidade"
+
+        # 2) Verificar que z_mst flui: batch real com z≠0 → saída difere de z=0
+        model.eval()
+        with torch.inference_mode():
+            sample_batch = next(iter(train_loader))
+            x_s, _, z_s = sample_batch
+            x_s, z_s = x_s[:4].to(device), z_s[:4].to(device)
+            z_zero = torch.zeros_like(z_s)
+            out_z    = model(x_s, z=z_s)
+            out_zero = model(x_s, z=z_zero)
+            diff = (out_z - out_zero).abs().mean().item()
+        logger.info(
+            "SANITY z_mst flow: |logits(z) - logits(0)|=%.6f "
+            "(>0 confirma z chega ao FiLM; =0 no init é esperado, cresce com treino)",
+            diff,
+        )
+        logger.info(
+            "SANITY z_mst stats: mean=%.4f std=%.4f min=%.4f max=%.4f",
+            z_s.mean().item(), z_s.std().item(), z_s.min().item(), z_s.max().item(),
+        )
+        model.train()
 
     if config_id == "A":
+        # Head (classifier[-1]) usa lr_head — foi reinicializado aleatoriamente.
+        # Backbone usa lr_backbone. Mesmo padrão de B/C para comparação justa.
+        head_ids = {id(p) for p in model.classifier[-1].parameters()}
+        head_params = [p for p in model.parameters() if id(p) in head_ids]
+        backbone_params = [p for p in model.parameters() if id(p) not in head_ids]
         optimizer = torch.optim.AdamW(
-            model.parameters(), lr=lr_backbone, weight_decay=weight_decay
+            [
+                {"params": backbone_params, "lr": lr_backbone},
+                {"params": head_params, "lr": lr_head},
+            ],
+            weight_decay=weight_decay,
         )
     else:
         film_ids = {id(p) for p in model.film_layer.parameters()}
@@ -325,7 +463,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--num-workers", type=int, default=4)
     p.add_argument("--lr-backbone", type=float, default=1e-4)
     p.add_argument("--lr-head", type=float, default=1e-3)
-    p.add_argument("--weight-decay", type=float, default=0.05)
+    p.add_argument("--weight-decay", type=float, default=1e-8,
+                   help="Weight decay. Fine-tuning recipe: 1e-8 (Liu et al. CVPR 2022 App. A2).")
+    p.add_argument("--head-dropout", type=float, default=0.2,
+                   help="Dropout antes do Linear final (Yu et al. CVPR 2024).")
+    p.add_argument("--label-smoothing", type=float, default=0.1,
+                   help="Label smoothing no CrossEntropyLoss (Müller et al. NeurIPS 2019).")
+    p.add_argument("--no-class-weights", action="store_true", default=False,
+                   help="Desativar pesos de classe na loss (ativado por padrao).")
+    p.add_argument("--use-whitening", action="store_true", default=False,
+                   help="Centralizar z_mst por grupo racial (z̃ = z − μ_r). "
+                        "Desativado por padrão: usa z_mst bruto por imagem (design original).")
     p.add_argument("--device", default="cuda")
     return p.parse_args(argv)
 
@@ -347,14 +495,39 @@ def main(argv: list[str] | None = None) -> int:
 
     train_labels = pd.read_csv(args.train_labels)
     val_labels = pd.read_csv(args.val_labels)
-    train_ds = FairFaceMSTDataset(args.dataset_root, train_labels, mst_df, _train_transform())
-    val_ds = FairFaceMSTDataset(args.dataset_root, val_labels, mst_df, _eval_transform())
+
+    # Whitening opcional (desativado por padrão).
+    # Sem whitening: z_mst bruto por imagem — design original, tonalidade real de cada face.
+    # Com --use-whitening: z̃ = z − μ_r — só variação intra-grupo (remove proxy de raça).
+    whitening_means = None
+    if mst_df is not None and args.use_whitening:
+        whitening_means = compute_whitening_means(train_labels, mst_df)
+    elif mst_df is not None:
+        logger.info("Whitening desativado: usando z_mst bruto por imagem (design original).")
+
+    train_ds = FairFaceMSTDataset(args.dataset_root, train_labels, mst_df, _train_transform(), whitening_means)
+    val_ds = FairFaceMSTDataset(args.dataset_root, val_labels, mst_df, _eval_transform(), whitening_means)
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
                               num_workers=args.num_workers, pin_memory=torch.cuda.is_available())
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False,
                             num_workers=args.num_workers, pin_memory=torch.cuda.is_available())
 
     clip_ensembler = None  # Config C agora usa z_mst direto; CLIPPromptEnsembler não é mais necessário.
+
+    # Class weights: w_c = 1/freq_c, normalizado para média=1 (Kuznetsova et al. 2020)
+    class_weights_tensor = None
+    if not args.no_class_weights:
+        class_names = sorted(train_labels["race"].unique().tolist())
+        counts = np.array(
+            [(train_labels["race"] == c).sum() for c in class_names], dtype=np.float32
+        )
+        w = 1.0 / counts
+        w = w / w.sum() * len(w)  # normalizar: media=1, sem mudar escala da loss
+        class_weights_tensor = torch.tensor(w, dtype=torch.float32)
+        logger.info(
+            "Class weights: %s",
+            {c: round(float(ww), 3) for c, ww in zip(class_names, w)},
+        )
 
     args.output.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -370,6 +543,9 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         patience=args.patience,
         clip_ensembler=clip_ensembler,
+        head_dropout=args.head_dropout,
+        label_smoothing=args.label_smoothing,
+        class_weights=class_weights_tensor,
     )
     elapsed = time.time() - t0
 
