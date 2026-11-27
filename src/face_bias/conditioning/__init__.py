@@ -16,7 +16,9 @@ from face_bias.conditioning.injector import (
     CLIPViTWithFiLM,
     CONVNEXT_TINY_STAGE_CHANNELS,
     FiLMConditionedConvNeXt,
+    MultiScaleFiLMConvNeXt,
     wrap_convnext_with_film,
+    wrap_convnext_with_multiscale_film,
 )
 
 __all__ = [
@@ -29,7 +31,9 @@ __all__ = [
     "FiLMConditionedConvNeXt",
     "FiLMLayer",
     "MLPFilmGenerator",
+    "MultiScaleFiLMConvNeXt",
     "build_prompts",
     "compute_film_overhead",
     "wrap_convnext_with_film",
+    "wrap_convnext_with_multiscale_film",
 ]

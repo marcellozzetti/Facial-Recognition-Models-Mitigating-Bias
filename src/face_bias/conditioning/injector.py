@@ -106,6 +106,9 @@ class FiLMConditionedConvNeXt(nn.Module):
     def backbone_num_params(self) -> int:
         return sum(p.numel() for p in self.backbone.parameters() if p.requires_grad)
 
+    def is_identity_at_init(self, tolerance: float = 1e-5) -> bool:
+        return self.film_layer.is_identity_at_init(tolerance)
+
 
 def wrap_convnext_with_film(
     backbone: nn.Module,
@@ -123,6 +126,113 @@ def wrap_convnext_with_film(
             "backbone deve expor .features (torchvision.models.convnext_tiny)."
         )
     return FiLMConditionedConvNeXt(
+        backbone=backbone,
+        cond_dim=cond_dim,
+        hidden_dim=hidden_dim,
+        gated=gated,
+        num_classes=num_classes,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Config B4 — FiLM multi-escala (estágios 2, 3 e 4 do ConvNeXt-T)           #
+# --------------------------------------------------------------------------- #
+
+# Indices em backbone.features do ConvNeXt-T onde FiLM é inserido:
+#   3 → Stage 2 (192ch, 28×28) — features de textura/cor
+#   5 → Stage 3 (384ch, 14×14) — features intermediárias
+#   7 → Stage 4 (768ch,  7×7)  — features semânticas
+# Perez et al. AAAI 2018 aplicam FiLM em série em todos os ResBlocks —
+# multi-estágio é o uso canônico, não uma extensão.
+_MULTISCALE_STAGE_CHANNELS: dict[int, int] = {
+    3: CONVNEXT_TINY_STAGE_CHANNELS[1],  # 192
+    5: CONVNEXT_TINY_STAGE_CHANNELS[2],  # 384
+    7: CONVNEXT_TINY_STAGE_CHANNELS[3],  # 768
+}
+
+
+class MultiScaleFiLMConvNeXt(nn.Module):
+    """ConvNeXt-T + FiLM nos estágios 2, 3 e 4 — Config B4.
+
+    Tom de pele é feature de baixo nível (textura/cor): condicionar
+    cedo (stage 2, 192ch) dá ao FiLM acesso às features de textura
+    antes que o backbone as abstraia completamente.
+    """
+
+    def __init__(
+        self,
+        backbone: nn.Module,
+        cond_dim: int = 10,
+        hidden_dim: int = 128,
+        gated: bool = False,
+        num_classes: Optional[int] = None,
+    ):
+        super().__init__()
+        self.backbone = backbone
+        self.cond_dim = int(cond_dim)
+
+        self._film_layers = nn.ModuleDict({
+            str(idx): FiLMLayer(
+                cond_dim=cond_dim,
+                feature_channels=ch,
+                hidden_dim=hidden_dim,
+                gated=gated,
+            )
+            for idx, ch in _MULTISCALE_STAGE_CHANNELS.items()
+        })
+
+        if num_classes and num_classes > 0:
+            emb_dim = CONVNEXT_TINY_STAGE_CHANNELS[-1]  # 768
+            self.head = nn.Sequential(
+                nn.AdaptiveAvgPool2d(1),
+                nn.Flatten(),
+                nn.LayerNorm(emb_dim),
+                nn.Linear(emb_dim, num_classes),
+            )
+        else:
+            self.head = None
+
+    @property
+    def film_layer(self) -> nn.ModuleDict:
+        """Compatibilidade: model.film_layer.parameters() funciona para ambos B e B4."""
+        return self._film_layers
+
+    def is_identity_at_init(self, tolerance: float = 1e-5) -> bool:
+        return all(fl.is_identity_at_init(tolerance) for fl in self._film_layers.values())
+
+    def forward(self, x: torch.Tensor, z: Optional[torch.Tensor] = None) -> torch.Tensor:
+        feats = x
+        for i, layer in enumerate(self.backbone.features):
+            feats = layer(feats)
+            if z is not None:
+                key = str(i)
+                if key in self._film_layers:
+                    feats = self._film_layers[key](feats, z)
+        if self.head is not None:
+            return self.head(feats)
+        return feats
+
+    def film_num_params(self) -> int:
+        return sum(p.numel() for p in self._film_layers.parameters() if p.requires_grad)
+
+    def backbone_num_params(self) -> int:
+        skip = {id(p) for p in self._film_layers.parameters()}
+        if self.head:
+            skip |= {id(p) for p in self.head.parameters()}
+        return sum(p.numel() for p in self.parameters() if id(p) not in skip and p.requires_grad)
+
+
+def wrap_convnext_with_multiscale_film(
+    backbone: nn.Module,
+    cond_dim: int = 10,
+    hidden_dim: int = 128,
+    gated: bool = False,
+    num_classes: Optional[int] = None,
+) -> MultiScaleFiLMConvNeXt:
+    """Envolve ConvNeXt-T com FiLM nos estágios 2, 3 e 4 (Config B4)."""
+    if not hasattr(backbone, "features"):
+        raise ValueError("backbone deve expor .features (torchvision.models.convnext_tiny).")
+    return MultiScaleFiLMConvNeXt(
         backbone=backbone,
         cond_dim=cond_dim,
         hidden_dim=hidden_dim,

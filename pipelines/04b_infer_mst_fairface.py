@@ -86,7 +86,7 @@ def load_mst_model(checkpoint_path: Path, device: torch.device) -> nn.Module:
 
     model = vit_b_16(weights=None)
     model.heads.head = nn.Linear(model.heads.head.in_features, num_classes)
-    model.load_state_dict(ckpt["model_state_dict"])
+    model.load_state_dict(ckpt.get("model_state_dict") or ckpt["state_dict"])
     model.to(device).eval()
     logger.info(
         "Checkpoint carregado: val_acc=%.4f val_mae=%.4f seed=%s",

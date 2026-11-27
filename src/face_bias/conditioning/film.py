@@ -134,7 +134,8 @@ class FiLMLayer(nn.Module):
     @torch.no_grad()
     def is_identity_at_init(self, tolerance: float = 1e-5) -> bool:
         """Sanity: verifica que a camada começa como identidade."""
-        z = torch.zeros(1, self.cond_dim)
+        device = next(self.parameters()).device
+        z = torch.zeros(1, self.cond_dim, device=device)
         gamma, beta = self.generator(z)
         gate_ok = True
         if self.gated:
