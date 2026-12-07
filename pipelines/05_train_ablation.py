@@ -48,6 +48,7 @@ from face_bias.conditioning import (  # noqa: E402
     CLIPPromptEnsembler,
     CLIPViTWithFiLM,
     MultiScaleFiLMConvNeXt,
+    SigLIPWithFiLM,
     wrap_convnext_with_film,
     wrap_convnext_with_multiscale_film,
 )
@@ -237,6 +238,7 @@ class FairFaceMSTDataset(Dataset):
         ita_norm_params: Optional[tuple] = None,
         groupdro_bins: bool = False,
         lab_spatial_norm_params: Optional[tuple] = None,
+        mtcnn_df: Optional[pd.DataFrame] = None,
     ):
         self.images_root = Path(images_root)
         self.files = labels_df["file"].tolist()
@@ -253,6 +255,22 @@ class FairFaceMSTDataset(Dataset):
         self.ita_norm_params: Optional[tuple] = ita_norm_params          # (ita_mean, ita_std)
         self.groupdro_bins: bool = groupdro_bins
         self.lab_spatial_norm_params: Optional[tuple] = lab_spatial_norm_params  # (mu 3-dim, sigma 3-dim)
+        # MTCNN bboxes (Model Guidance) — optional
+        # dict: file_path → (x1, y1, x2, y2, detected) com coordenadas 224×224
+        self.mtcnn_lookup: dict[str, tuple] = {}
+        if mtcnn_df is not None:
+            for _, row in mtcnn_df.iterrows():
+                self.mtcnn_lookup[row["path"]] = (
+                    int(row["x1"]), int(row["y1"]),
+                    int(row["x2"]), int(row["y2"]),
+                    bool(row["detected"]),
+                )
+            n_det = sum(1 for v in self.mtcnn_lookup.values() if v[4])
+            logger.info(
+                "MTCNN bboxes: %d/%d imagens com face detectada (%.1f%%)",
+                n_det, len(self.mtcnn_lookup),
+                100.0 * n_det / max(len(self.mtcnn_lookup), 1),
+            )
         self.mst_lookup: dict[str, np.ndarray] = {}
         if mst_df is not None:
             for _, row in mst_df.iterrows():
@@ -328,9 +346,32 @@ class FairFaceMSTDataset(Dataset):
             z_tensor = torch.from_numpy(z.astype(np.float32))
             # B8: GroupDRO — retorna bin_idx como 4ª saída (apenas com quantile_norm)
             if self.groupdro_bins and self.quantile_norm_params is not None:
-                return x, y, z_tensor, torch.tensor(bin_idx_dro, dtype=torch.long)
-            return x, y, z_tensor
-        return x, y
+                result = (x, y, z_tensor, torch.tensor(bin_idx_dro, dtype=torch.long))
+            else:
+                result = (x, y, z_tensor)
+            if self.mtcnn_lookup:
+                result = result + (self._make_face_mask(rel),)
+            return result
+        result = (x, y)
+        if self.mtcnn_lookup:
+            result = result + (self._make_face_mask(rel),)
+        return result
+
+    def _make_face_mask(self, rel_path: str) -> torch.Tensor:
+        """Face binary mask (1, 224, 224): 1 dentro do bbox MTCNN, 0 fora.
+        Se face não detectada, retorna all-ones (sem penalizar nenhuma região)."""
+        mask = torch.ones(1, IMAGE_SIZE, IMAGE_SIZE, dtype=torch.float32)
+        bbox = self.mtcnn_lookup.get(rel_path)
+        if bbox is not None and bbox[4]:  # detected=True
+            x1, y1, x2, y2, _ = bbox
+            x1 = max(0, min(x1, IMAGE_SIZE))
+            y1 = max(0, min(y1, IMAGE_SIZE))
+            x2 = max(0, min(x2, IMAGE_SIZE))
+            y2 = max(0, min(y2, IMAGE_SIZE))
+            # 0 outside face, 1 inside — initializar com zeros e marcar bbox
+            mask.zero_()
+            mask[:, y1:y2, x1:x2] = 1.0
+        return mask
 
 
 def compute_whitening_means(
@@ -738,13 +779,21 @@ def build_model_for_config(
     no_head_ln: bool = False,
     clip_film_block: int = 11,
     use_text_conditioning: bool = False,
+    clip_model_id: str = "openai/clip-vit-base-patch16",
+    siglip_model_id: str = "google/siglip-so400m-patch14-224",
+    siglip_film_block: int = 26,
+    use_siglip_film: bool = True,
 ) -> nn.Module:
-    """A: ConvNeXt-T puro. B: ConvNeXt-T + FiLM(z_mst). C: CLIP ViT-B/16 + FiLM(z_mst).
+    """A: ConvNeXt-T puro. B: ConvNeXt-T + FiLM. C: CLIP ViT + FiLM. D: SigLIP + FiLM.
 
     cond_dim=10 padrão; use 11 quando B9 (ITA extension) está ativo.
     no_head_ln=True remove LayerNorm do head — B11.
     clip_film_block: bloco 0-based do CLIP transformer onde FiLM é inserido (C2).
-    use_text_conditioning: sinaliza que cond_dim=512 e z vem do text encoder (C3).
+    use_text_conditioning: sinaliza que cond_dim=proj_dim e z vem do text encoder (C3).
+    clip_model_id: backbone CLIP para Config C (default=ViT-B/16; C4=ViT-L/14).
+    siglip_model_id: backbone SigLIP para Config D (default=SO400M-patch14-224).
+    siglip_film_block: bloco 0-based do SigLIP encoder onde FiLM é inserido (D3/D4).
+    use_siglip_film: D1/D2=False (baseline), D3/D4=True (proposta).
     """
     if config_id == "A":
         bb = convnext_tiny(weights=ConvNeXt_Tiny_Weights.DEFAULT)
@@ -763,8 +812,17 @@ def build_model_for_config(
             num_classes=num_classes,
             film_block_index=clip_film_block,
             use_text_conditioning=use_text_conditioning,
+            clip_model_id=clip_model_id,
         )
-    raise ValueError(f"config_id inválido: {config_id!r}. Use A, B ou C.")
+    if config_id == "D":
+        return SigLIPWithFiLM(
+            cond_dim=cond_dim,
+            num_classes=num_classes,
+            film_block_index=siglip_film_block,
+            siglip_model_id=siglip_model_id,
+            use_film=use_siglip_film,
+        )
+    raise ValueError(f"config_id inválido: {config_id!r}. Use A, B, C ou D.")
 
 
 def _set_seed(seed: int) -> None:
@@ -805,6 +863,9 @@ def train_one_config(
     groupdro_bins: int = 10,
     groupdro_eta: float = 0.01,
     zero_z: bool = False,
+    use_amp: bool = False,
+    random_backbone: bool = False,
+    guidance_lambda: float = 0.0,
 ) -> dict:
     _set_seed(seed)
     if model is None:
@@ -819,10 +880,10 @@ def train_one_config(
                 nn.Dropout(p=head_dropout),
                 nn.Linear(in_f, FAIRFACE_CLASSES),
             )
-        elif config_id in ("B", "C"):
+        elif config_id in ("B", "C", "D"):
             head = getattr(model, "head", None)
             if isinstance(head, nn.Linear):
-                # Config C: head é Linear(512→7) diretamente
+                # Config C/D: head é Linear(512→7 ou 1152→7) diretamente
                 in_f = head.in_features
                 out_f = head.out_features
                 model.head = nn.Sequential(
@@ -892,11 +953,11 @@ def train_one_config(
         "yes" if class_weights is not None else "no",
     )
 
-    if config_id in ("B", "C"):
+    if config_id in ("B", "C") or (config_id == "D" and getattr(model, "use_film", False)):
         # 1) FiLM em init-identidade (γ≈1, β≈0)
-        # Suporte a FiLM single (B/C) e multi-scale (B4): model.is_identity_at_init() preferido.
-        assert hasattr(model, "film_layer") or hasattr(model, "is_identity_at_init"), \
-            "ERRO: model não tem film_layer nem is_identity_at_init"
+        # Suporte a FiLM single (B/C/D) e multi-scale (B4): model.is_identity_at_init() preferido.
+        _has_film = hasattr(model, "film_layer") or hasattr(model, "is_identity_at_init")
+        assert _has_film, "ERRO: model não tem film_layer nem is_identity_at_init"
         if hasattr(model, "is_identity_at_init"):
             is_id = model.is_identity_at_init()
         else:
@@ -946,7 +1007,8 @@ def train_one_config(
             weight_decay=weight_decay,
         )
     else:
-        film_ids = {id(p) for p in model.film_layer.parameters()}
+        _film_layer = getattr(model, "film_layer", None)
+        film_ids = {id(p) for p in _film_layer.parameters()} if _film_layer is not None else set()
         head_ids = {id(p) for p in model.head.parameters()}
         # Proto params (ProtoFiLMWrapper) tratados como FiLM: mesma lr, mesmo papel
         proto_ids: set[int] = set()
@@ -983,7 +1045,17 @@ def train_one_config(
         milestones=[warmup_epochs],
     )
 
+    scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
+    if use_amp:
+        logger.info("AMP habilitado: GradScaler ativo (fp16 forward, fp32 gradientes)")
+
     def _step(batch, training: bool) -> tuple[float, np.ndarray, np.ndarray]:
+        # Model Guidance: face_mask é o último elemento quando guidance_lambda > 0
+        face_mask: Optional[torch.Tensor] = None
+        if guidance_lambda > 0.0 and len(batch) >= 3:
+            face_mask = batch[-1]
+            batch = batch[:-1]
+
         group_ids: Optional[torch.Tensor] = None
         if len(batch) == 4:
             x, y, z, group_ids = batch
@@ -1007,47 +1079,70 @@ def train_one_config(
         # B1: zerar z_mst — FiLM presente na arquitetura mas sem sinal real
         if zero_z and z is not None:
             z = torch.zeros_like(z)
-        if config_id == "A":
-            logits = model(x)
-            loss = loss_fn(logits, y)
-        else:
-            # Para B6: capturar features pré-head com hook temporário
-            adv_loss_computed = False
-            if adv_head is not None and training and z is not None:
-                _feats: list[torch.Tensor] = []
-                def _feat_hook(mod, inp, out):
-                    if out.dim() == 4:
-                        _feats.append(out.mean(dim=[2, 3]))
-                    else:
-                        _feats.append(out)
-                # adv_zmst_stage: 7=Stage4 (B6 default), 5=Stage3 inflection point (B7)
-                _h = model.backbone.features[adv_zmst_stage].register_forward_hook(_feat_hook)
-                logits = model(x, z=z)
-                _h.remove()
-                loss_cls = loss_fn(logits, y)
-                # Adversarial: prever z_mst a partir de Stage 4 features
-                # GRL inverte gradiente → backbone aprende a ser z_mst-invariante
-                feats_s4 = _feats[0] if _feats else None
-                if feats_s4 is not None:
-                    adv_optimizer.zero_grad(set_to_none=True)
-                    z_pred = adv_head(feats_s4)
-                    loss_adv = F.mse_loss(z_pred, z)
-                    loss = loss_cls + loss_adv
-                    adv_loss_computed = True
-                else:
-                    loss = loss_cls
+        # B7: embaralha imagens dentro do batch, mantendo z e y intactos
+        # Testa se FiLM domina o backbone: se F1(B7) ≈ F1(B3) → backbone irrelevante
+        if random_backbone and training:
+            perm = torch.randperm(x.size(0), device=x.device)
+            x = x[perm]
+        adv_loss_computed = False
+        with torch.autocast("cuda", enabled=use_amp and device.type == "cuda"):
+            if config_id == "A":
+                logits = model(x)
+                loss = loss_fn(logits, y)
             else:
-                logits = model(x, z=z)
-                # B8: GroupDRO substitui loss padrão quando ativo
-                if groupdro_loss_fn is not None and group_ids is not None:
-                    loss = groupdro_loss_fn(logits, y, group_ids)
+                # Para B6: capturar features pré-head com hook temporário
+                if adv_head is not None and training and z is not None:
+                    _feats: list[torch.Tensor] = []
+                    def _feat_hook(mod, inp, out):
+                        if out.dim() == 4:
+                            _feats.append(out.mean(dim=[2, 3]))
+                        else:
+                            _feats.append(out)
+                    # adv_zmst_stage: 7=Stage4 (B6 default), 5=Stage3 inflection point (B7)
+                    _h = model.backbone.features[adv_zmst_stage].register_forward_hook(_feat_hook)
+                    logits = model(x, z=z)
+                    _h.remove()
+                    loss_cls = loss_fn(logits, y)
+                    # Adversarial: prever z_mst a partir de Stage 4 features
+                    # GRL inverte gradiente → backbone aprende a ser z_mst-invariante
+                    feats_s4 = _feats[0] if _feats else None
+                    if feats_s4 is not None:
+                        adv_optimizer.zero_grad(set_to_none=True)
+                        z_pred = adv_head(feats_s4)
+                        loss_adv = F.mse_loss(z_pred, z)
+                        loss = loss_cls + loss_adv
+                        adv_loss_computed = True
+                    else:
+                        loss = loss_cls
                 else:
-                    loss = loss_fn(logits, y)
+                    logits = model(x, z=z)
+                    # B8: GroupDRO substitui loss padrão quando ativo
+                    if groupdro_loss_fn is not None and group_ids is not None:
+                        loss = groupdro_loss_fn(logits, y, group_ids)
+                    else:
+                        loss = loss_fn(logits, y)
+        # Model Guidance (Opção A: CNN / Opção B: ViT)
+        # Ref: Ross & Ghassemi 2017 "Right for the Right Reasons" (gradient input regularization)
+        # Penaliza saliência fora da região do rosto (bbox MTCNN).
+        # create_graph=True para gradiente de 2ª ordem — somente configs pequenas (A/B: 28M params).
+        if training and guidance_lambda > 0.0 and face_mask is not None:
+            face_mask_dev = face_mask.to(device=device, non_blocking=True)
+            x_g = x.detach().requires_grad_(True)
+            with torch.autocast("cuda", enabled=use_amp and device.type == "cuda"):
+                logits_g = model(x_g) if config_id == "A" else model(x_g, z=z)
+            ce_g = F.cross_entropy(logits_g.float(), y)
+            # create_graph=True: retém Hessiano para backpropagar pelo gradiente de entrada
+            grad_x = torch.autograd.grad(ce_g, x_g, create_graph=True)[0]
+            # Saliência fora da face deve ser zero
+            l_guide = (grad_x * (1.0 - face_mask_dev.float())).pow(2).mean()
+            loss = loss + guidance_lambda * l_guide
         if training:
             optimizer.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), 5.0)
-            optimizer.step()
+            scaler.step(optimizer)
+            scaler.update()
             if adv_loss_computed:
                 adv_optimizer.step()
         return float(loss.item()), logits.argmax(-1).detach().cpu().numpy(), y.cpu().numpy()
@@ -1059,26 +1154,45 @@ def train_one_config(
     best_state: Optional[dict] = None
     patience_counter = 0
 
+    _LOG_EVERY = 100  # log de batch a cada N steps
+
     for epoch in range(1, max_epochs + 1):
         model.train()
         train_loss_acc, n = 0.0, 0
-        for batch in train_loader:
+        n_train_batches = len(train_loader)
+        t_epoch = time.time()
+        for batch_idx, batch in enumerate(train_loader, 1):
             loss, _, _ = _step(batch, training=True)
             bs = batch[0].size(0)
             train_loss_acc += loss * bs
             n += bs
+            if batch_idx % _LOG_EVERY == 0 or batch_idx == n_train_batches:
+                elapsed = time.time() - t_epoch
+                eta = elapsed / batch_idx * (n_train_batches - batch_idx)
+                logger.info(
+                    "TRAIN cfg=%s seed=%d ep=%d [%d/%d] loss=%.4f "
+                    "elapsed=%.0fs ETA=%.0fs",
+                    config_id, seed, epoch,
+                    batch_idx, n_train_batches, loss, elapsed, eta,
+                )
         train_loss = train_loss_acc / max(n, 1)
 
         model.eval()
         preds_list, tgts_list, val_loss_acc, n = [], [], 0.0, 0
+        n_val_batches = len(val_loader)
         with torch.inference_mode():
-            for batch in val_loader:
+            for batch_idx, batch in enumerate(val_loader, 1):
                 loss, p, t = _step(batch, training=False)
                 bs = batch[0].size(0)
                 val_loss_acc += loss * bs
                 n += bs
                 preds_list.append(p)
                 tgts_list.append(t)
+                if batch_idx % _LOG_EVERY == 0 or batch_idx == n_val_batches:
+                    logger.info(
+                        "VAL   cfg=%s seed=%d ep=%d [%d/%d]",
+                        config_id, seed, epoch, batch_idx, n_val_batches,
+                    )
         preds = np.concatenate(preds_list)
         tgts = np.concatenate(tgts_list)
         val_loss = val_loss_acc / max(n, 1)
@@ -1172,6 +1286,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--focal-loss", action="store_true", default=False,
                    help="Usar Focal Loss (Lin et al., ICCV 2017) γ=2 em vez de CrossEntropy. "
                         "Down-pesa exemplos fáceis, forçando atenção a grupos difíceis.")
+    p.add_argument("--amp", action="store_true", default=False, dest="use_amp",
+                   help="Habilitar Automatic Mixed Precision (AMP/fp16). "
+                        "Acelera treino ~2-3x em GPU com minima perda de precisao.")
     p.add_argument("--zero-z", action="store_true", default=False,
                    help="B1: zerar o vetor z_mst antes de passar ao FiLM. "
                         "Ablacao: FiLM presente na arquitetura mas sem sinal de entrada. "
@@ -1253,18 +1370,41 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--clip-film-block", type=int, default=11,
                    help="C2: índice 0-based do bloco transformer CLIP onde FiLM é aplicado. "
                         "11=após bloco 12 (padrão, C baseline), 5=após bloco 6 (intervenção precoce).")
+    # Config C4 — backbone CLIP alternativo (ex: ViT-L/14)
+    p.add_argument("--clip-model-id", default="openai/clip-vit-base-patch16",
+                   help="ID do modelo CLIP para Config C. "
+                        "openai/clip-vit-base-patch16 (padrão, C1/C2/C3), "
+                        "openai/clip-vit-large-patch14 (C4, 307M params).")
     # Config C3 — CLIP com text conditioning (z_text via CLIP text encoder)
     p.add_argument("--use-text-conditioning", action="store_true", default=False,
                    help="C3: usa CLIP text encoder para gerar embeddings de tom de pele (512d) "
                         "como sinal condicionante em vez de z_mst escalar. "
                         "10 templates MST → text embeddings pré-computados na startup.")
-    # Config D — JTT (Just Train Twice, Liu et al. ICML 2021)
-    p.add_argument("--jtt-stage1-epochs", type=int, default=5,
-                   help="Config D: épocas do Stage 1 (identificar exemplos difíceis). Default=5.")
-    p.add_argument("--jtt-up-weight", type=float, default=20.0,
-                   help="Config D: fator de upsampling dos exemplos difíceis no Stage 2. Default=20.")
-    p.add_argument("--jtt-top-pct", type=float, default=0.3,
-                   help="Config D: fração de exemplos difíceis (top loss). Default=0.3 (30%%).")
+    # Config D — SigLIP-SO400M (backbone do SOTA FaceScanPaliGemma 2026)
+    p.add_argument("--siglip-model-id", default="google/siglip-so400m-patch14-224",
+                   help="ID do modelo SigLIP para Config D. "
+                        "google/siglip-so400m-patch14-224 (padrão, SO400M 400M params).")
+    p.add_argument("--siglip-film-block", type=int, default=26,
+                   help="D3/D4: índice 0-based do bloco SigLIP encoder onde FiLM é inserido. "
+                        "26=último bloco de 27 (SO400M). D1/D2 ignoram este parâmetro.")
+    p.add_argument("--use-siglip-film", action="store_true", default=False,
+                   help="D3/D4: habilita FiLM(z_mst) no SigLIP. "
+                        "Sem este flag: Config D é SigLIP puro (D1/D2, replica SOTA baseline).")
+    # B7 — backbone com imagem aleatória (testa dominância FiLM vs backbone)
+    p.add_argument("--random-backbone-input", action="store_true", default=False,
+                   help="B7: embaralha imagens dentro de cada batch durante treino, "
+                        "mantendo z_mst e labels intactos. "
+                        "Se F1(B7)≈F1(B3) → FiLM domina; se F1 colapsa → backbone essencial.")
+    # Model Guidance — saliência de gradiente de entrada (Ross & Ghassemi 2017)
+    p.add_argument("--model-guidance", type=float, default=0.0, dest="guidance_lambda",
+                   help="Fator λ da guidance loss (gradiente de entrada). "
+                        "0=desativado (padrão). Requer --mtcnn-bboxes. "
+                        "Opção A (CNN): penaliza saliência fora do rosto (bbox MTCNN). "
+                        "Memória intensiva (gradiente 2ª ordem) — usar com Config A/B.")
+    p.add_argument("--mtcnn-bboxes", type=Path, default=None,
+                   help="Parquet com bboxes MTCNN pré-computados (pipelines/09_precompute_mtcnn.py). "
+                        "Colunas: path, x1, y1, x2, y2, detected. "
+                        "Requerido quando --model-guidance > 0.")
     p.add_argument("--device", default="cuda")
     return p.parse_args(argv)
 
@@ -1278,9 +1418,13 @@ def main(argv: list[str] | None = None) -> int:
     device = torch.device(args.device if torch.cuda.is_available() or args.device == "cpu" else "cpu")
 
     mst_df = None
-    if args.config_id in {"B", "C", "D"}:
+    # Config D sem FiLM (D1/D2): não usa z_mst, MST não obrigatório
+    _needs_mst = args.config_id in {"B", "C"} or (
+        args.config_id == "D" and getattr(args, "use_siglip_film", False)
+    )
+    if _needs_mst:
         if args.mst_predictions is None or not args.mst_predictions.exists():
-            logger.error("Configs B/C/D exigem --mst-predictions apontando para parquet válido.")
+            logger.error("Configs B/C/D3/D4 exigem --mst-predictions apontando para parquet válido.")
             return 2
         mst_df = pd.read_parquet(args.mst_predictions)
 
@@ -1303,9 +1447,9 @@ def main(argv: list[str] | None = None) -> int:
             "--use-proto-norm e --use-quantile-norm são mutuamente exclusivos."
         )
         return 2
-    if args.config_id == "D" and not (args.use_proto_norm or args.use_multiscale_film):
-        logger.info("Config D (JTT): usando ProtoFiLM (--use-proto-norm) como base por padrão.")
-        args.use_proto_norm = True
+    # Config D (SigLIP): não usa proto_norm nem multiscale — aviso se combinado acidentalmente
+    if args.config_id == "D" and (args.use_proto_norm or args.use_multiscale_film):
+        logger.warning("Config D (SigLIP) não suporta --use-proto-norm ou --use-multiscale-film; flags ignorados.")
 
     # B9: cond_dim aumenta em 1 quando ITA extension está ativa
     use_ita_ext: bool = getattr(args, "use_ita_ext", False)
@@ -1330,6 +1474,29 @@ def main(argv: list[str] | None = None) -> int:
 
     # C2: FiLM em bloco intermediário do CLIP transformer (default=11=último bloco)
     clip_film_block: int = getattr(args, "clip_film_block", 11)
+    # C4: backbone CLIP alternativo
+    clip_model_id: str = getattr(args, "clip_model_id", "openai/clip-vit-base-patch16")
+    # Config D: SigLIP backbone
+    siglip_model_id: str = getattr(args, "siglip_model_id", "google/siglip-so400m-patch14-224")
+    siglip_film_block: int = getattr(args, "siglip_film_block", 26)
+    use_siglip_film: bool = getattr(args, "use_siglip_film", False)
+    # B7: random backbone input
+    random_backbone: bool = getattr(args, "random_backbone_input", False)
+    if random_backbone:
+        logger.info("B7 random backbone: imagens embaralhadas no batch durante treino (z e labels intactos)")
+    # Model Guidance
+    guidance_lambda: float = getattr(args, "guidance_lambda", 0.0)
+    mtcnn_df: Optional[pd.DataFrame] = None
+    if guidance_lambda > 0.0:
+        mtcnn_path = getattr(args, "mtcnn_bboxes", None)
+        if mtcnn_path is None or not Path(mtcnn_path).exists():
+            logger.error("--model-guidance requer --mtcnn-bboxes apontando para parquet válido.")
+            return 2
+        mtcnn_df = pd.read_parquet(mtcnn_path)
+        logger.info(
+            "Model Guidance λ=%.4f | MTCNN bboxes: %d entradas de '%s'",
+            guidance_lambda, len(mtcnn_df), mtcnn_path,
+        )
 
     # C3: text conditioning via CLIP text encoder (z_text 512-dim)
     use_text_conditioning: bool = getattr(args, "use_text_conditioning", False)
@@ -1461,18 +1628,36 @@ def main(argv: list[str] | None = None) -> int:
             num_classes=FAIRFACE_CLASSES,
             clip_film_block=clip_film_block,
             use_text_conditioning=use_text_conditioning,
+            clip_model_id=clip_model_id,
+        )
+
+    def _make_d_model() -> nn.Module:
+        return build_model_for_config(
+            "D",
+            cond_dim=cond_dim,
+            num_classes=FAIRFACE_CLASSES,
+            siglip_model_id=siglip_model_id,
+            siglip_film_block=siglip_film_block,
+            use_siglip_film=use_siglip_film,
         )
 
     proto_model: Optional[nn.Module] = None
     _needs_custom_b = (args.use_proto_norm or args.use_multiscale_film or use_ita_ext
                        or no_head_ln or use_lab_spatial or film_stage_index != 7 or use_cond_encoder)
-    _needs_custom_c = (clip_film_block != 11 or use_text_conditioning)
+    _needs_custom_c = (clip_film_block != 11 or use_text_conditioning
+                       or clip_model_id != "openai/clip-vit-base-patch16")
     if args.config_id == "B" and _needs_custom_b:
         pass  # handled below
     elif args.config_id == "C" and _needs_custom_c:
         proto_model = _make_c_model()
         logger.info("Config C2/C3: clip_film_block=%d text_cond=%s total_trainable=%d",
                     clip_film_block, use_text_conditioning,
+                    sum(p.numel() for p in proto_model.parameters() if p.requires_grad))
+    elif args.config_id == "D":
+        proto_model = _make_d_model()
+        film_sfx = f"+FiLM bloco {siglip_film_block}" if use_siglip_film else " baseline (sem FiLM)"
+        logger.info("Config D (SigLIP %s%s): total_trainable=%d",
+                    siglip_model_id.split("/")[-1], film_sfx,
                     sum(p.numel() for p in proto_model.parameters() if p.requires_grad))
     if args.config_id in ("B", "C") and (args.use_proto_norm or args.use_multiscale_film or use_ita_ext or no_head_ln or use_lab_spatial or film_stage_index != 7 or use_cond_encoder):
         if args.use_proto_norm and mst_df is None:
@@ -1495,6 +1680,7 @@ def main(argv: list[str] | None = None) -> int:
         ita_norm_params=ita_norm_params,
         groupdro_bins=use_groupdro,
         lab_spatial_norm_params=lab_spatial_norm_params,
+        mtcnn_df=mtcnn_df if guidance_lambda > 0.0 else None,
     )
     val_ds = FairFaceMSTDataset(
         args.dataset_root, val_labels, mst_df, _eval_transform(),
@@ -1503,6 +1689,7 @@ def main(argv: list[str] | None = None) -> int:
         ita_norm_params=ita_norm_params,
         groupdro_bins=False,  # val set nunca retorna bin_idx
         lab_spatial_norm_params=lab_spatial_norm_params,
+        # val set não usa guidance (inferência apenas)
     )
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
                               num_workers=args.num_workers, pin_memory=torch.cuda.is_available())
@@ -1546,85 +1733,44 @@ def main(argv: list[str] | None = None) -> int:
         groupdro_bins=groupdro_bins_n,
         groupdro_eta=groupdro_eta,
         zero_z=args.zero_z,
+        use_amp=getattr(args, "use_amp", False),
+        random_backbone=random_backbone,
+        guidance_lambda=guidance_lambda,
     )
 
+    result = train_one_config(
+        config_id=args.config_id,
+        train_loader=train_loader,
+        max_epochs=args.max_epochs,
+        patience=args.patience,
+        clip_ensembler=clip_ensembler,
+        model=proto_model,
+        text_cond_embeddings=text_cond_embeddings,
+        **_common_kwargs,
+    )
+    ms_sfx = "_ms" if args.use_multiscale_film else ""
+    proto_sfx = "_proto" if args.use_proto_norm else ""
+    focal_sfx = "_focal" if args.focal_loss else ""
+    q_sfx = f"_q{getattr(args,'quantile_bins',10)}" if getattr(args, "use_quantile_norm", False) else ""
+    adv_sfx = f"_adv{str(adv_zmst_lambda).replace('.','p')}" if adv_zmst_lambda > 0 else ""
+    dro_sfx = f"_dro{groupdro_bins_n}" if use_groupdro else ""
+    ita_sfx = "_ita" if use_ita_ext else ""
+    noln_sfx = "_noln" if no_head_ln else ""
+    rnd_sfx = "_rndbb" if random_backbone else ""
+    guide_sfx = f"_guide{str(guidance_lambda).replace('.','p')}" if guidance_lambda > 0 else ""
+    # Sufixo de backbone CLIP apenas quando diferente do padrão B/16
+    _clip_sfx_map = {
+        "openai/clip-vit-large-patch14": "_vl14",
+        "openai/clip-vit-large-patch14-336": "_vl14_336",
+        "openai/clip-vit-base-patch32": "_vb32",
+    }
+    clip_sfx = _clip_sfx_map.get(clip_model_id, "") if args.config_id == "C" else ""
+    # Sufixo Config D: film ou baseline
     if args.config_id == "D":
-        # ------------------------------------------------------------------ #
-        # Config D: Just Train Twice (Liu et al., ICML 2021)                 #
-        # Stage 1 → identificar exemplos difíceis (high train loss)          #
-        # Stage 2 → retreinar com hard examples ×up_weight                   #
-        # ------------------------------------------------------------------ #
-        logger.info(
-            "JTT Stage 1: %d épocas (base=%s%s)",
-            args.jtt_stage1_epochs,
-            "B4" if args.use_multiscale_film else "B",
-            "+Proto" if args.use_proto_norm else "",
-        )
-        s1_model = _make_b_model()
-        s1_result = train_one_config(
-            config_id="B",
-            train_loader=train_loader,
-            max_epochs=args.jtt_stage1_epochs,
-            patience=args.jtt_stage1_epochs + 1,
-            clip_ensembler=clip_ensembler,
-            model=s1_model,
-            **_common_kwargs,
-        )
-        s1_model.load_state_dict(s1_result["best_state"])
-
-        # Compute per-sample losses sem augmentation
-        train_ds_eval = FairFaceMSTDataset(
-            args.dataset_root, train_labels, mst_df, _eval_transform(),
-            whitening_means, global_norm_params, kmeans_norm_params,
-        )
-        train_loader_eval = DataLoader(
-            train_ds_eval, batch_size=args.batch_size, shuffle=False,
-            num_workers=args.num_workers, pin_memory=torch.cuda.is_available(),
-        )
-        losses = compute_per_sample_losses(s1_model, train_loader_eval, device)
-        jtt_sampler = build_jtt_sampler(losses, args.jtt_up_weight, args.jtt_top_pct)
-        jtt_loader = DataLoader(
-            train_ds, batch_size=args.batch_size, sampler=jtt_sampler,
-            num_workers=args.num_workers, pin_memory=torch.cuda.is_available(),
-        )
-
-        logger.info(
-            "JTT Stage 2: %d épocas, hard examples ×%.0f",
-            args.max_epochs, args.jtt_up_weight,
-        )
-        s2_model = _make_b_model()
-        result = train_one_config(
-            config_id="B",
-            train_loader=jtt_loader,
-            max_epochs=args.max_epochs,
-            patience=args.patience,
-            clip_ensembler=clip_ensembler,
-            model=s2_model,
-            **_common_kwargs,
-        )
-        ms_sfx = "_ms" if args.use_multiscale_film else ""
-        proto_sfx = "_proto" if args.use_proto_norm else ""
-        run_tag = f"D_jtt{ms_sfx}{proto_sfx}"
+        d_sfx = "_film" if use_siglip_film else "_base"
+        run_tag = "D" + d_sfx + guide_sfx
     else:
-        result = train_one_config(
-            config_id=args.config_id,
-            train_loader=train_loader,
-            max_epochs=args.max_epochs,
-            patience=args.patience,
-            clip_ensembler=clip_ensembler,
-            model=proto_model,
-            text_cond_embeddings=text_cond_embeddings,
-            **_common_kwargs,
-        )
-        ms_sfx = "_ms" if args.use_multiscale_film else ""
-        proto_sfx = "_proto" if args.use_proto_norm else ""
-        focal_sfx = "_focal" if args.focal_loss else ""
-        q_sfx = f"_q{getattr(args,'quantile_bins',10)}" if getattr(args, "use_quantile_norm", False) else ""
-        adv_sfx = f"_adv{str(adv_zmst_lambda).replace('.','p')}" if adv_zmst_lambda > 0 else ""
-        dro_sfx = f"_dro{groupdro_bins_n}" if use_groupdro else ""
-        ita_sfx = "_ita" if use_ita_ext else ""
-        noln_sfx = "_noln" if no_head_ln else ""
-        run_tag = args.config_id + ms_sfx + proto_sfx + focal_sfx + q_sfx + adv_sfx + dro_sfx + ita_sfx + noln_sfx
+        run_tag = args.config_id + ms_sfx + proto_sfx + focal_sfx + q_sfx + adv_sfx + dro_sfx + ita_sfx + noln_sfx + clip_sfx + rnd_sfx + guide_sfx
 
     elapsed = time.time() - t0
 
@@ -1662,7 +1808,10 @@ def main(argv: list[str] | None = None) -> int:
         "timestamp": datetime.datetime.now().isoformat(),
         "dataset": str(getattr(args, "dataset_root", "unknown")),
         "margin": "125" if "margin125" in str(getattr(args, "dataset_root", "")) else "025",
-        "backbone": "CLIP-ViT-B16" if args.config_id == "C" else "ConvNeXt-T",
+        "backbone": (
+            clip_model_id.split("/")[-1].upper().replace("-", "_")
+            if args.config_id == "C" else "ConvNeXt-T"
+        ),
         "hyperparameters": {
             "max_epochs": args.max_epochs,
             "patience": args.patience,
