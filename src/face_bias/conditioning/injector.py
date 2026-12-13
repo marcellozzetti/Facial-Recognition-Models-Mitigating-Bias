@@ -416,7 +416,7 @@ class SigLIPWithFiLM(nn.Module):
         self.siglip_model_id = siglip_model_id
 
         vm = SiglipVisionModel.from_pretrained(siglip_model_id)
-        vt = vm.vision_model  # SiglipVisionTransformer
+        vt = vm  # transformers>=5.0: embeddings/encoder/post_layernorm diretamente em SiglipVisionModel
 
         vit_hidden: int = vt.config.hidden_size  # 1152 for SO400M
         n_layers: int = len(vt.encoder.layers)

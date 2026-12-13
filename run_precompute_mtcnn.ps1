@@ -3,7 +3,7 @@
 # Pré-requisito para Model Guidance (--model-guidance flag no pipeline)
 # Dependência: pip install facenet-pytorch
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 $REPO = $PSScriptRoot
 $LOG  = Join-Path $REPO "outputs\etapa2\logs\precompute_mtcnn.log"
 New-Item -ItemType Directory -Force -Path (Split-Path $LOG) | Out-Null

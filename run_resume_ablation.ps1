@@ -1,4 +1,4 @@
-# Retomada do ablation apos reboot (2026-11-18)
+﻿# Retomada do ablation apos reboot (2026-11-18)
 # B1 completo; B2 seeds 42+1 completos; B2 seed=2 interrompida em ep=31.
 # Ordem: B2 seed=2 (recomecar do zero) -> B4 -> C -> F
 $ErrorActionPreference = "Stop"

@@ -199,13 +199,21 @@ accuracy). FaceScanPaliGemma sobe para 59.4% (F1=59%). FMAE
   multi-pessoa, recomendam person-detection upstream ou re-fine-tuning
   com DiverseFaces.
 - **Apenas teste accuracy/F1/recall/precision sem desvio padrão**
-  (single run, sem multi-seed).
-- **Recursos computacionais para fine-tuning** não declarados em
-  detalhe.
+  (single run, sem multi-seed). Reconhecido implicitamente na Seção 5.
 - **VLMs grandes (GPT-4o) têm custo via API** que limita uso em
   produção sensível a custo.
 - **Categorias raciais herdadas do FairFace** — herdam suas
   limitações conceituais.
+- **Fine-tuning separado por tarefa** (não multi-tarefa simultâneo):
+  4 versões treinadas independentemente (race, gender, age, emotion).
+
+**Nota (atualizado após leitura integral do PDF Nature 2026):**
+os hiperparâmetros de fine-tuning NÃO estavam no preprint mas SÃO
+declarados na versão publicada (Tabela de setup, Seção Methods):
+LR=2e-5, Adam optimizer, scheduler linear com 2-step warmup,
+batch_size=2, gradient accumulation=8 (effective batch=16),
+5 épocas, **LoRA rank=4, 4-bit NF4 quantization**. Split: 75%
+train / 25% val do FairFace train set.
 
 ## 7. Limitações que identifiquei (leitura crítica)
 
@@ -273,9 +281,17 @@ posicionamento da nossa pesquisa.
 5. **Modelo open-source disponível** em HuggingFace. Permite
    comparação experimental direta se quisermos rodar em nosso
    pipeline.
-6. **Posicionamento ético:** o paper enfatiza ethical AI mas não
-   reporta métricas de fairness explícitas (DR, equalized odds).
-   **Esta é uma lacuna onde nossa pesquisa pode contribuir.**
+6. **Posicionamento ético:** o paper reporta métricas de fairness nas
+   **Supplementary Tables 1–4** (disaggregated F1 gaps e equal
+   opportunity difference / EOD) — mas **não as discute no corpo
+   principal** e **não propõe nenhuma técnica algorítmica para
+   mitigação**. Citam "inherent ambiguity" como causa. Esta é a
+   lacuna central onde nossa pesquisa contribui: mesmo identificando
+   as disparidades, não propõem solução.
+   
+   **DR calculado a partir de Table 16:** DR = F1_min/F1_max =
+   60%/90% = **0.667**. Nossa meta (D3/D4 com FiLM): DR > 0.667
+   com mesmo backbone.
 
 ## 9. Pontos para citar / posicionar
 
@@ -325,10 +341,18 @@ Extraído de Section 6 (Conclusion):
   65%). ❌ Fora do escopo (emoção).
 - **Combinar VLMs com técnicas de fairness explícitas** — paper só
   faz fine-tuning vanilla; não testa FSCL+, Group DRO, etc.
+  Citação direta (Discussion, pág 14): *"feature ambiguity remains
+  a challenge even with fairness-aware fine-tuning."*
   ✅ **Alinhada com Q04** — direção CENTRAL para nossa pesquisa.
 - **Avaliação multi-seed com intervalo de confiança** — paper roda
-  single seed por tarefa. Reconhecem informalmente como limitação.
+  single seed por tarefa. Reconhecem como limitação.
   ✅ **Alinhada com nossa metodologia** (3-seed casado).
+- **Explainability para detectar e mitigar viés** — Seção Future
+  Work (pág. 17): *"future work could focus on integrating
+  explainable AI techniques to highlight which facial regions most
+  influence the model's predictions... allowing us to better detect
+  and mitigate potential biases."*
+  ✅ **Alinhada com nossa análise GradCAM** (B5+).
 - **Backbones mais leves que PaliGemma 3B** com performance
   competitiva — PaliGemma é caro computacionalmente.
   ✅ **Alinhada com Q06** (hipótese H4: ConvNeXt-T 28M competitivo).
@@ -352,16 +376,20 @@ Extraído de Section 6 (Conclusion):
 
 ### (b) Reprodutibilidade
 
-- **Crítico**: hiperparâmetros de fine-tuning **NÃO declarados**:
-  learning rate, batch size, épocas, LoRA rank (se LoRA), número de
-  GPUs, tempo de treino. Apenas "75/25 train/val split".
-- Single seed reportado — sem desvio padrão.
-- Critério de seleção de checkpoint **não declarado** (best val acc?
-  best val F1?).
+**Atualizado após leitura do PDF Nature 2026 (versão publicada):**
+
+- **Hiperparâmetros agora conhecidos** (declarados na versão Nature):
+  LR=2e-5, Adam, linear scheduler + 2-step warmup,
+  batch=2, grad_accumulation=8 (effective=16), **5 épocas**,
+  **LoRA rank=4, 4-bit NF4 quantization**. Split: 75/25.
+- Single seed — confirmado. Sem desvio padrão ou IC.
+- Critério de seleção de checkpoint **ainda não declarado**.
 - Sem código de fine-tuning público — apenas pesos no HuggingFace.
-- **Implicação**: nossa H1 (≥30% redução em DR) precisa ser testada
-  contra **range** de números do AlDahoul, não único valor — falta
-  informação para estabelecer IC do baseline 75.7%.
+- **Implicação revisada**: baseline F1=75% é de modelo *quantizado*
+  (4-bit NF4) com LoRA rank=4. Nosso Config D (D1) usa full precision
+  fine-tuning do SigLIP SO400M encoder. A comparação direta é válida
+  (mesmo backbone, mesmo benchmark), mas o gap de precisão numérica
+  favorece nosso método.
 
 ### (c) Aplicabilidade ao pipeline v3.2
 

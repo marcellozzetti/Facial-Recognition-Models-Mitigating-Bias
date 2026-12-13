@@ -1,4 +1,4 @@
-# Orquestrador C -> F (B4 ja completo — 2026-11-21)
+﻿# Orquestrador C -> F (B4 ja completo -- 2026-11-21)
 $ErrorActionPreference = "Stop"
 $REPO = $PSScriptRoot
 $start = Get-Date

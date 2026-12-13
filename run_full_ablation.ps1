@@ -1,4 +1,4 @@
-# Orquestrador completo do ablation — Etapa 2
+﻿# Orquestrador completo do ablation -- Etapa 2
 #
 # Ordem de execução:
 #   B1 = Config B (FiLM + z_mst bruto)          run_ablation_B_clean.ps1

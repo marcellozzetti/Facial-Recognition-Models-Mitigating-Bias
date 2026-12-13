@@ -5,6 +5,21 @@
 
 $ErrorActionPreference = "Stop"
 $REPO  = $PSScriptRoot
+
+# ── Analise de Convergencia C (injected: roda antes da ablacao oficial se ainda nao feito) ──
+$convCDone = Join-Path $REPO "outputs\etapa2\analise_convergencia\conv_C1_m125"
+if (-not (Test-Path $convCDone)) {
+    Write-Host "`n[PRE-A1] Analise de Convergencia C ainda nao executada — rodando agora..." -ForegroundColor Yellow
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & "$REPO\run_analise_convergencia_C.ps1"
+    $ec = $LASTEXITCODE
+    $ErrorActionPreference = $prevEAP
+    if ($ec -ne 0) { throw "Falha na Analise de Convergencia C (exit $ec)" }
+} else {
+    Write-Host "`n[PRE-A1] Analise de Convergencia C ja concluida — continuando." -ForegroundColor Green
+}
+# ── fim da injecao ──
 $BASE  = Join-Path $REPO "outputs\etapa2\ablation_A1_baseline_m025"
 $LOGS  = Join-Path $BASE "logs"
 New-Item -ItemType Directory -Force -Path $LOGS | Out-Null
