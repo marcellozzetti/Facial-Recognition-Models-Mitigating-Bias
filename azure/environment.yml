@@ -1,0 +1,9 @@
+$schema: https://azuremlschemas.azureedge.net/latest/environment.schema.json
+
+name: face-bias-siglip
+version: 1
+description: "face-bias v0.2 — SigLIP SO400M + FiLM(z_mst) — PyTorch 2.5 / CUDA 12.4"
+
+build:
+  path: ..
+  dockerfile_path: azure/Dockerfile

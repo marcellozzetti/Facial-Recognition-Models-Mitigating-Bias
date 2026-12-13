@@ -1,0 +1,55 @@
+$schema: https://azuremlschemas.azureedge.net/latest/commandJob.schema.json
+
+# Config D4: SigLIP SO400M + FiLM(z_mst), margin125, seed=42
+# Equivalent to: run_D_seed42.ps1 → Run-D "D4"
+
+experiment_name: config-D-siglip
+display_name: D4-siglip-film-margin125-seed42
+description: "SigLIP SO400M + FiLM(z_mst) conditioning, margin125, seed=42"
+
+compute: azureml:gpu-cluster-t4
+
+environment: azureml:face-bias-siglip@latest
+
+inputs:
+  fairface_margin125:
+    type: uri_folder
+    path: azureml://datastores/workspaceblobstore/paths/datasets/fairface_margin125/
+    mode: ro_mount
+  fairface_labels:
+    type: uri_folder
+    path: azureml://datastores/workspaceblobstore/paths/datasets/fairface_labels/
+    mode: ro_mount
+  mst_precomputed:
+    type: uri_folder
+    path: azureml://datastores/workspaceblobstore/paths/precomputed/
+    mode: ro_mount
+
+outputs:
+  model_output:
+    type: uri_folder
+    path: azureml://datastores/workspaceblobstore/paths/outputs/etapa2/ablation_D4_siglip_film125_seed42/
+    mode: rw_mount
+
+code: ..
+
+command: >-
+  python pipelines/05_train_ablation.py
+  --config-id D --seed 42
+  --max-epochs 40 --patience 8
+  --batch-size 16 --num-workers 4
+  --lr-backbone 2e-6 --lr-head 5e-5
+  --weight-decay 1e-8 --head-dropout 0.2 --label-smoothing 0.1
+  --train-labels ${{inputs.fairface_labels}}/train_labels.csv
+  --val-labels ${{inputs.fairface_labels}}/val_labels.csv
+  --siglip-model-id google/siglip-so400m-patch14-224
+  --siglip-film-block 26
+  --dataset-root ${{inputs.fairface_margin125}}
+  --mst-predictions ${{inputs.mst_precomputed}}/fairface_train_mst.parquet
+  --output ${{outputs.model_output}}
+  --use-siglip-film --use-quantile-norm --quantile-bins 10
+  --amp
+
+environment_variables:
+  HF_HUB_OFFLINE: "0"
+  TRANSFORMERS_CACHE: /tmp/hf_cache
