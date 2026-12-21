@@ -1,0 +1,28 @@
+{
+    "jobs":  [
+                 {
+                     "name":  "D1",
+                     "seed":  42,
+                     "id":  "8203022162492129280",
+                     "display":  "D1-siglip-base-margin025-seed42-v3"
+                 },
+                 {
+                     "name":  "D2",
+                     "seed":  42,
+                     "id":  "1734445722704543744",
+                     "display":  "D2-siglip-base-margin125-seed42-v3"
+                 },
+                 {
+                     "name":  "D3",
+                     "seed":  42,
+                     "id":  "308491291665104896",
+                     "display":  "D3-siglip-film-margin025-seed42-v5"
+                 },
+                 {
+                     "name":  "D4",
+                     "seed":  42,
+                     "id":  "2498366610474008576",
+                     "display":  "D4-siglip-film-margin125-seed42-v5"
+                 }
+             ]
+}

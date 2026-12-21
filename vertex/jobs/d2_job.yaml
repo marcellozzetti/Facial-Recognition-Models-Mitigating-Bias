@@ -1,0 +1,30 @@
+# Config D2: SigLIP SO400M baseline, margin125, seed=42, --zero-z
+# gcloud ai custom-jobs create --config=this_file --display-name=D2-siglip-base-margin125-seed42
+workerPoolSpecs:
+- machineSpec:
+    machineType: n1-standard-8
+    acceleratorType: NVIDIA_TESLA_T4
+    acceleratorCount: 1
+  replicaCount: 1
+  diskSpec:
+    bootDiskType: pd-ssd
+    bootDiskSizeGb: 150
+  containerSpec:
+    imageUri: us-central1-docker.pkg.dev/project-fc013f27-2e9e-4506-891/fairface-containers/fairface-training:latest
+    env:
+    - name: GCS_BUCKET
+      value: gs://fairface-training-data
+    - name: CONFIG_ID
+      value: "D"
+    - name: SEED
+      value: "42"
+    - name: MARGIN
+      value: "125"
+    - name: USE_FILM
+      value: "0"
+    - name: HF_HUB_OFFLINE
+      value: "0"
+    - name: TRANSFORMERS_CACHE
+      value: /tmp/hf_cache
+baseOutputDirectory:
+  outputUriPrefix: gs://fairface-training-data/outputs/ablation_D2_siglip_base125_seed42/

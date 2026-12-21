@@ -1,0 +1,5 @@
+$ErrorActionPreference = 'Stop'
+Set-Location 'C:\Users\KABUM\Documents\workspace\github\Facial-Recognition-Models-Mitigating-Bias'
+Write-Host '[1/2] B8 iniciando...'
+& 'C:\Users\KABUM\Documents\workspace\github\Facial-Recognition-Models-Mitigating-Bias\run_ablation_B8_B9.ps1'
+Write-Host '[FILA B8+B9 CONCLUIDA]'

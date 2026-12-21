@@ -1810,7 +1810,10 @@ def main(argv: list[str] | None = None) -> int:
         "margin": "125" if "margin125" in str(getattr(args, "dataset_root", "")) else "025",
         "backbone": (
             clip_model_id.split("/")[-1].upper().replace("-", "_")
-            if args.config_id == "C" else "ConvNeXt-T"
+            if args.config_id == "C"
+            else siglip_model_id.split("/")[-1]
+            if args.config_id == "D"
+            else "ConvNeXt-T"
         ),
         "hyperparameters": {
             "max_epochs": args.max_epochs,

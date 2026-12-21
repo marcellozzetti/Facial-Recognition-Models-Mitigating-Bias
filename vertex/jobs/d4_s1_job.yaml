@@ -1,0 +1,29 @@
+# Config D4: SigLIP SO400M + FiLM(z_mst), margin125, seed=1
+workerPoolSpecs:
+- machineSpec:
+    machineType: n1-standard-8
+    acceleratorType: NVIDIA_TESLA_T4
+    acceleratorCount: 1
+  replicaCount: 1
+  diskSpec:
+    bootDiskType: pd-ssd
+    bootDiskSizeGb: 150
+  containerSpec:
+    imageUri: us-central1-docker.pkg.dev/project-fc013f27-2e9e-4506-891/fairface-containers/fairface-training:latest
+    env:
+    - name: GCS_BUCKET
+      value: gs://fairface-training-data
+    - name: CONFIG_ID
+      value: "D"
+    - name: SEED
+      value: "1"
+    - name: MARGIN
+      value: "125"
+    - name: USE_FILM
+      value: "1"
+    - name: HF_HUB_OFFLINE
+      value: "0"
+    - name: TRANSFORMERS_CACHE
+      value: /tmp/hf_cache
+baseOutputDirectory:
+  outputUriPrefix: gs://fairface-training-data/outputs/ablation_D4_siglip_film125_seed1/
