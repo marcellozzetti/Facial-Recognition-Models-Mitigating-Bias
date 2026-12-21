@@ -30,7 +30,7 @@ function Run-B-Guidance {
         "--seed",             "$Seed",
         "--max-epochs",       "40",
         "--patience",         "8",
-        "--batch-size",       "32",          # menor: create_graph=True consome mais VRAM
+        "--batch-size",       "64",
         "--num-workers",      "2",
         "--lr-backbone",      "2e-5",
         "--lr-head",          "1e-4",
@@ -45,7 +45,8 @@ function Run-B-Guidance {
         "--use-quantile-norm",
         "--quantile-bins",    "10",
         "--model-guidance",   $Lambda,
-        "--mtcnn-bboxes",     $MTCNN
+        "--mtcnn-bboxes",     $MTCNN,
+        "--amp"
     )
 
     python -I @params 2>&1 | Tee-Object -FilePath $LOG
@@ -59,16 +60,12 @@ function Run-B-Guidance {
     return $true
 }
 
-# B8: lambda=0.01
+# B8: lambda=0.01, seed=42 apenas
 $OUT_B8 = Join-Path $REPO "outputs\etapa2\ablation_B8_guidance001"
-foreach ($SEED in @(42, 1, 2)) {
-    Run-B-Guidance -ID "B8" -Seed $SEED -OutputDir $OUT_B8 -Lambda "0.01"
-}
+Run-B-Guidance -ID "B8" -Seed 42 -OutputDir $OUT_B8 -Lambda "0.01"
 
-# B9: lambda=0.1
+# B9: lambda=0.1, seed=42 apenas
 $OUT_B9 = Join-Path $REPO "outputs\etapa2\ablation_B9_guidance01"
-foreach ($SEED in @(42, 1, 2)) {
-    Run-B-Guidance -ID "B9" -Seed $SEED -OutputDir $OUT_B9 -Lambda "0.1"
-}
+Run-B-Guidance -ID "B9" -Seed 42 -OutputDir $OUT_B9 -Lambda "0.1"
 
 Write-Host "B8+B9 completo. Outputs em: $REPO\outputs\etapa2\ablation_B8_* e B9_*"
