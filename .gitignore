@@ -53,9 +53,12 @@ data/dataset/
 !data/raw/fairface/*.csv
 
 # --- Outputs (training/eval artifacts) ---
+# Ignorar tudo em outputs/ (checkpoints .pt, logs .log, parquet, tsv, etc.)
 outputs/
 mlruns/
 checkpoints/
+# Os metadados JSON (*metadata*.json) são copiados para results/ após cada experimento
+# e versionados lá. Não editar manualmente — usar scripts de exportação.
 
 # --- Logs and databases ---
 *.log

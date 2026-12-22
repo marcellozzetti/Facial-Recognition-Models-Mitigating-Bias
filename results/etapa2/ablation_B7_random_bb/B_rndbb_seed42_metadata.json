@@ -1,0 +1,40 @@
+{
+  "config_id": "B",
+  "run_tag": "B_rndbb",
+  "seed": 42,
+  "git_hash": "84fa8af",
+  "timestamp": "2026-12-07T23:21:02.350267",
+  "dataset": "data\\raw\\bucket\\fairface-img-margin125",
+  "margin": "125",
+  "backbone": "ConvNeXt-T",
+  "hyperparameters": {
+    "max_epochs": 40,
+    "patience": 8,
+    "batch_size": 64,
+    "lr_backbone": 2e-05,
+    "lr_head": 0.0001,
+    "weight_decay": 1e-08,
+    "head_dropout": 0.2,
+    "label_smoothing": 0.1,
+    "use_quantile_norm": false,
+    "quantile_bins": 10,
+    "use_text_conditioning": false,
+    "clip_film_block": 11
+  },
+  "results": {
+    "best_val_f1_macro": 0.9832418431873965,
+    "best_epoch": 34,
+    "best_per_class_f1": {
+      "Black": 0.991964,
+      "East Asian": 0.983912,
+      "Indian": 0.98544,
+      "Latino_Hispanic": 0.978039,
+      "Middle Eastern": 0.977087,
+      "Southeast Asian": 0.974178,
+      "White": 0.992073
+    },
+    "total_epochs_run": 40,
+    "elapsed_seconds": 15092.7
+  },
+  "checkpoint": "C:\\Users\\KABUM\\Documents\\workspace\\github\\Facial-Recognition-Models-Mitigating-Bias\\outputs\\etapa2\\ablation_B7_random_bb\\B_rndbb_seed42.pt"
+}

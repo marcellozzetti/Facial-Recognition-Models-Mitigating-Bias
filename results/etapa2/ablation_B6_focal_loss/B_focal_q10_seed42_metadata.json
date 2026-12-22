@@ -1,0 +1,40 @@
+{
+  "config_id": "B",
+  "run_tag": "B_focal_q10",
+  "seed": 42,
+  "git_hash": "6727c46",
+  "timestamp": "2026-12-01T04:29:05.573275",
+  "dataset": "data\\raw\\bucket\\fairface-img-margin125",
+  "margin": "125",
+  "backbone": "ConvNeXt-T",
+  "hyperparameters": {
+    "max_epochs": 40,
+    "patience": 8,
+    "batch_size": 64,
+    "lr_backbone": 5e-05,
+    "lr_head": 5e-05,
+    "weight_decay": 1e-08,
+    "head_dropout": 0.2,
+    "label_smoothing": 0.1,
+    "use_quantile_norm": true,
+    "quantile_bins": 10,
+    "use_text_conditioning": false,
+    "clip_film_block": 11
+  },
+  "results": {
+    "best_val_f1_macro": 0.7218360728798026,
+    "best_epoch": 8,
+    "best_per_class_f1": {
+      "Black": 0.883957,
+      "East Asian": 0.74399,
+      "Indian": 0.75351,
+      "Latino_Hispanic": 0.571941,
+      "Middle Eastern": 0.687334,
+      "Southeast Asian": 0.646601,
+      "White": 0.765521
+    },
+    "total_epochs_run": 16,
+    "elapsed_seconds": 6143.7
+  },
+  "checkpoint": "C:\\Users\\KABUM\\Documents\\workspace\\github\\Facial-Recognition-Models-Mitigating-Bias\\outputs\\etapa2\\ablation_B6_focal_loss\\B_focal_q10_seed42.pt"
+}

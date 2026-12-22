@@ -1,0 +1,40 @@
+{
+  "config_id": "C",
+  "run_tag": "C_q10",
+  "seed": 2,
+  "git_hash": "6727c46",
+  "timestamp": "2026-12-01T18:19:01.585381",
+  "dataset": "data\\raw\\bucket\\fairface-img-margin125",
+  "margin": "125",
+  "backbone": "CLIP-ViT-B16",
+  "hyperparameters": {
+    "max_epochs": 15,
+    "patience": 7,
+    "batch_size": 64,
+    "lr_backbone": 5e-06,
+    "lr_head": 5e-05,
+    "weight_decay": 1e-08,
+    "head_dropout": 0.2,
+    "label_smoothing": 0.1,
+    "use_quantile_norm": true,
+    "quantile_bins": 10,
+    "use_text_conditioning": false,
+    "clip_film_block": 5
+  },
+  "results": {
+    "best_val_f1_macro": 0.7679278488809806,
+    "best_epoch": 4,
+    "best_per_class_f1": {
+      "Black": 0.913886,
+      "East Asian": 0.795861,
+      "Indian": 0.788837,
+      "Latino_Hispanic": 0.619414,
+      "Middle Eastern": 0.758015,
+      "Southeast Asian": 0.683866,
+      "White": 0.815615
+    },
+    "total_epochs_run": 11,
+    "elapsed_seconds": 8309.0
+  },
+  "checkpoint": "C:\\Users\\KABUM\\Documents\\workspace\\github\\Facial-Recognition-Models-Mitigating-Bias\\outputs\\etapa2\\ablation_C2_early_film\\C_q10_seed2.pt"
+}
