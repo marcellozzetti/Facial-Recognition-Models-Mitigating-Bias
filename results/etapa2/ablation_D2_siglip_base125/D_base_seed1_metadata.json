@@ -1,0 +1,40 @@
+{
+  "config_id": "D",
+  "run_tag": "D_base",
+  "seed": 1,
+  "git_hash": "unknown",
+  "timestamp": "2026-12-24T03:54:44.484971",
+  "dataset": "/tmp/data/fairface_margin125",
+  "margin": "125",
+  "backbone": "siglip-so400m-patch14-224",
+  "hyperparameters": {
+    "max_epochs": 40,
+    "patience": 8,
+    "batch_size": 16,
+    "lr_backbone": 2e-06,
+    "lr_head": 5e-05,
+    "weight_decay": 1e-08,
+    "head_dropout": 0.2,
+    "label_smoothing": 0.1,
+    "use_quantile_norm": false,
+    "quantile_bins": 10,
+    "use_text_conditioning": false,
+    "clip_film_block": 11
+  },
+  "results": {
+    "best_val_f1_macro": 0.7822396584725749,
+    "best_epoch": 5,
+    "best_per_class_f1": {
+      "Black": 0.923228,
+      "East Asian": 0.788054,
+      "Indian": 0.810152,
+      "Latino_Hispanic": 0.64227,
+      "Middle Eastern": 0.796265,
+      "Southeast Asian": 0.694425,
+      "White": 0.821285
+    },
+    "total_epochs_run": 13,
+    "elapsed_seconds": 76161.7
+  },
+  "checkpoint": "/tmp/outputs/D_base_seed1.pt"
+}

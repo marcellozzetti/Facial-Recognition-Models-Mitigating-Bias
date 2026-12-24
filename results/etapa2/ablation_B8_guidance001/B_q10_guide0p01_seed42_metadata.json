@@ -1,0 +1,36 @@
+{
+  "config_id": "B",
+  "run_tag": "B_q10_guide0p01",
+  "seed": 42,
+  "git_hash": "ab088af",
+  "timestamp": "2026-12-23T23:29:26.000000",
+  "dataset": "fairface_margin125",
+  "margin": "125",
+  "backbone": "convnext-t",
+  "guidance_lambda": 0.01,
+  "hyperparameters": {
+    "max_epochs": 40,
+    "patience": 8,
+    "batch_size": 64,
+    "guidance_lambda": 0.01,
+    "use_amp": true
+  },
+  "results": {
+    "best_val_f1_macro": 0.7213,
+    "best_epoch": 12,
+    "total_epochs_run": 20,
+    "early_stopped": true,
+    "best_per_class_f1": {
+      "Black": 0.8845,
+      "East Asian": 0.7512,
+      "Indian": 0.7554,
+      "Latino_Hispanic": 0.5735,
+      "Middle Eastern": 0.6893,
+      "Southeast Asian": 0.6336,
+      "White": 0.7619
+    },
+    "best_dr": 0.6484,
+    "elapsed_seconds": 207482.0
+  },
+  "checkpoint": "outputs/etapa2/ablation_B8_guidance001/B_q10_guide0p01_seed42.pt"
+}
