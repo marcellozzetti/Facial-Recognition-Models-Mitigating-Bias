@@ -1088,7 +1088,10 @@ def train_one_config(
         with torch.autocast("cuda", enabled=use_amp and device.type == "cuda"):
             if config_id == "A":
                 logits = model(x)
-                loss = loss_fn(logits, y)
+                if groupdro_loss_fn is not None and group_ids is not None:
+                    loss = groupdro_loss_fn(logits, y, group_ids)
+                else:
+                    loss = loss_fn(logits, y)
             else:
                 # Para B6: capturar features pré-head com hook temporário
                 if adv_head is not None and training and z is not None:
@@ -1419,12 +1422,13 @@ def main(argv: list[str] | None = None) -> int:
 
     mst_df = None
     # Config D sem FiLM (D1/D2): não usa z_mst, MST não obrigatório
+    # GroupDRO e quantile-norm também precisam do MST independente do config_id
     _needs_mst = args.config_id in {"B", "C"} or (
         args.config_id == "D" and getattr(args, "use_siglip_film", False)
-    )
+    ) or getattr(args, "use_groupdro", False) or getattr(args, "use_quantile_norm", False)
     if _needs_mst:
         if args.mst_predictions is None or not args.mst_predictions.exists():
-            logger.error("Configs B/C/D3/D4 exigem --mst-predictions apontando para parquet válido.")
+            logger.error("Configs B/C/D3/D4 e GroupDRO/quantile-norm exigem --mst-predictions apontando para parquet válido.")
             return 2
         mst_df = pd.read_parquet(args.mst_predictions)
 
