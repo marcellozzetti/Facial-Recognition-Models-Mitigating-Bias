@@ -11,6 +11,7 @@
         {"name":"D3","seed":2, "id":"1888590655848972288","display":"D3-siglip-film-margin025-seed2"},
         {"name":"D4","seed":42,"id":"2498366610474008576","display":"D4-siglip-film-margin125-seed42"},
         {"name":"D4","seed":1, "id":"3331994336421216256","display":"D4-siglip-film-margin125-seed1"},
-        {"name":"D4","seed":2, "id":"9188362701863124992","display":"D4-siglip-film-margin125-seed2"}
+        {"name":"D4","seed":2, "id":"9188362701863124992","display":"D4-siglip-film-margin125-seed2"},
+        {"name":"D5","seed":42,"id":"522776762069811200", "display":"D5-siglip-groupdro-margin125-seed42"}
     ]
 }
