@@ -6,8 +6,9 @@ CONFIG_ID="${CONFIG_ID:-D}"
 SEED="${SEED:-42}"
 MARGIN="${MARGIN:-025}"
 USE_FILM="${USE_FILM:-0}"
+USE_GROUPDRO="${USE_GROUPDRO:-0}"
 
-echo "[wrapper] CONFIG_ID=$CONFIG_ID SEED=$SEED MARGIN=$MARGIN USE_FILM=$USE_FILM"
+echo "[wrapper] CONFIG_ID=$CONFIG_ID SEED=$SEED MARGIN=$MARGIN USE_FILM=$USE_FILM USE_GROUPDRO=$USE_GROUPDRO"
 python -c "import pyarrow; print('[wrapper] pyarrow OK:', pyarrow.__version__)" 2>&1 || \
 python -c "import fastparquet; print('[wrapper] fastparquet OK (pyarrow unavailable)')" 2>&1 || \
 echo "[wrapper] WARN: neither pyarrow nor fastparquet importable"
@@ -22,7 +23,7 @@ gsutil -m cp -r "${GCS_BUCKET}/datasets/fairface_labels" "$DATA_DIR/"
 echo "[wrapper] Downloading fairface_margin${MARGIN}..."
 gsutil -m cp -r "${GCS_BUCKET}/datasets/fairface_margin${MARGIN}" "$DATA_DIR/"
 
-if [ "$USE_FILM" = "1" ]; then
+if [ "$USE_FILM" = "1" ] || [ "$USE_GROUPDRO" = "1" ]; then
   echo "[wrapper] Downloading MST precomputed files..."
   gsutil -m cp -r "${GCS_BUCKET}/precomputed" "$DATA_DIR/"
   echo "[wrapper] precomputed dir contents:"
@@ -58,6 +59,12 @@ if [ "$USE_FILM" = "1" ]; then
   CMD+=(
     --mst-predictions "$DATA_DIR/precomputed/fairface_train_mst.parquet"
     --use-siglip-film --use-quantile-norm --quantile-bins 10
+  )
+elif [ "$USE_GROUPDRO" = "1" ]; then
+  CMD+=(
+    --mst-predictions "$DATA_DIR/precomputed/fairface_train_mst.parquet"
+    --use-quantile-norm --quantile-bins 10
+    --use-groupdro --groupdro-eta 0.01 --groupdro-bins 10
   )
 else
   CMD+=(--zero-z)
