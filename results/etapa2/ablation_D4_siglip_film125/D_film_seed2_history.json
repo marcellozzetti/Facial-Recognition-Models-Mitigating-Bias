@@ -1,0 +1,236 @@
+[
+  {
+    "epoch": 1,
+    "train_loss": 1.31541,
+    "val_loss": 1.040721,
+    "val_acc": 0.714077,
+    "val_f1_macro": 0.710202,
+    "val_disparity_ratio": 0.651851,
+    "val_worst_class_f1": 0.577465,
+    "val_f1_per_class": {
+      "Black": 0.885885,
+      "East Asian": 0.756604,
+      "Indian": 0.765769,
+      "Latino_Hispanic": 0.577465,
+      "Middle Eastern": 0.591419,
+      "Southeast Asian": 0.650362,
+      "White": 0.743909
+    }
+  },
+  {
+    "epoch": 2,
+    "train_loss": 0.994603,
+    "val_loss": 0.93093,
+    "val_acc": 0.766569,
+    "val_f1_macro": 0.762963,
+    "val_disparity_ratio": 0.666792,
+    "val_worst_class_f1": 0.608782,
+    "val_f1_per_class": {
+      "Black": 0.913002,
+      "East Asian": 0.792123,
+      "Indian": 0.795027,
+      "Latino_Hispanic": 0.608782,
+      "Middle Eastern": 0.734455,
+      "Southeast Asian": 0.687673,
+      "White": 0.80968
+    }
+  },
+  {
+    "epoch": 3,
+    "train_loss": 0.926324,
+    "val_loss": 0.915463,
+    "val_acc": 0.77935,
+    "val_f1_macro": 0.776136,
+    "val_disparity_ratio": 0.684904,
+    "val_worst_class_f1": 0.626629,
+    "val_f1_per_class": {
+      "Black": 0.914914,
+      "East Asian": 0.79481,
+      "Indian": 0.812838,
+      "Latino_Hispanic": 0.626629,
+      "Middle Eastern": 0.778965,
+      "Southeast Asian": 0.679542,
+      "White": 0.825252
+    }
+  },
+  {
+    "epoch": 4,
+    "train_loss": 0.864309,
+    "val_loss": 0.917789,
+    "val_acc": 0.773964,
+    "val_f1_macro": 0.770308,
+    "val_disparity_ratio": 0.696016,
+    "val_worst_class_f1": 0.635272,
+    "val_f1_per_class": {
+      "Black": 0.912726,
+      "East Asian": 0.788439,
+      "Indian": 0.807492,
+      "Latino_Hispanic": 0.635272,
+      "Middle Eastern": 0.772292,
+      "Southeast Asian": 0.659977,
+      "White": 0.815956
+    }
+  },
+  {
+    "epoch": 5,
+    "train_loss": 0.811557,
+    "val_loss": 0.922223,
+    "val_acc": 0.783184,
+    "val_f1_macro": 0.782411,
+    "val_disparity_ratio": 0.712675,
+    "val_worst_class_f1": 0.654081,
+    "val_f1_per_class": {
+      "Black": 0.917782,
+      "East Asian": 0.78126,
+      "Indian": 0.809784,
+      "Latino_Hispanic": 0.654081,
+      "Middle Eastern": 0.807047,
+      "Southeast Asian": 0.682713,
+      "White": 0.824206
+    }
+  },
+  {
+    "epoch": 6,
+    "train_loss": 0.76158,
+    "val_loss": 0.94012,
+    "val_acc": 0.775242,
+    "val_f1_macro": 0.774272,
+    "val_disparity_ratio": 0.692251,
+    "val_worst_class_f1": 0.632282,
+    "val_f1_per_class": {
+      "Black": 0.913371,
+      "East Asian": 0.767905,
+      "Indian": 0.804297,
+      "Latino_Hispanic": 0.632282,
+      "Middle Eastern": 0.799332,
+      "Southeast Asian": 0.686261,
+      "White": 0.816456
+    }
+  },
+  {
+    "epoch": 7,
+    "train_loss": 0.716064,
+    "val_loss": 0.97436,
+    "val_acc": 0.770404,
+    "val_f1_macro": 0.766917,
+    "val_disparity_ratio": 0.686601,
+    "val_worst_class_f1": 0.625719,
+    "val_f1_per_class": {
+      "Black": 0.911328,
+      "East Asian": 0.779608,
+      "Indian": 0.796737,
+      "Latino_Hispanic": 0.625719,
+      "Middle Eastern": 0.794735,
+      "Southeast Asian": 0.647471,
+      "White": 0.812822
+    }
+  },
+  {
+    "epoch": 8,
+    "train_loss": 0.671822,
+    "val_loss": 1.047031,
+    "val_acc": 0.75671,
+    "val_f1_macro": 0.75775,
+    "val_disparity_ratio": 0.691494,
+    "val_worst_class_f1": 0.628878,
+    "val_f1_per_class": {
+      "Black": 0.909448,
+      "East Asian": 0.689604,
+      "Indian": 0.799067,
+      "Latino_Hispanic": 0.628878,
+      "Middle Eastern": 0.791887,
+      "Southeast Asian": 0.670769,
+      "White": 0.814599
+    }
+  },
+  {
+    "epoch": 9,
+    "train_loss": 0.630962,
+    "val_loss": 1.060249,
+    "val_acc": 0.764743,
+    "val_f1_macro": 0.763397,
+    "val_disparity_ratio": 0.670301,
+    "val_worst_class_f1": 0.613317,
+    "val_f1_per_class": {
+      "Black": 0.914987,
+      "East Asian": 0.767236,
+      "Indian": 0.795372,
+      "Latino_Hispanic": 0.613317,
+      "Middle Eastern": 0.782381,
+      "Southeast Asian": 0.664049,
+      "White": 0.806436
+    }
+  },
+  {
+    "epoch": 10,
+    "train_loss": 0.598241,
+    "val_loss": 1.130865,
+    "val_acc": 0.764561,
+    "val_f1_macro": 0.761531,
+    "val_disparity_ratio": 0.675575,
+    "val_worst_class_f1": 0.612398,
+    "val_f1_per_class": {
+      "Black": 0.906484,
+      "East Asian": 0.772865,
+      "Indian": 0.79028,
+      "Latino_Hispanic": 0.612398,
+      "Middle Eastern": 0.789789,
+      "Southeast Asian": 0.646971,
+      "White": 0.811929
+    }
+  },
+  {
+    "epoch": 11,
+    "train_loss": 0.573601,
+    "val_loss": 1.110203,
+    "val_acc": 0.762005,
+    "val_f1_macro": 0.761463,
+    "val_disparity_ratio": 0.683486,
+    "val_worst_class_f1": 0.619286,
+    "val_f1_per_class": {
+      "Black": 0.90607,
+      "East Asian": 0.749499,
+      "Indian": 0.790775,
+      "Latino_Hispanic": 0.619286,
+      "Middle Eastern": 0.790852,
+      "Southeast Asian": 0.665038,
+      "White": 0.808717
+    }
+  },
+  {
+    "epoch": 12,
+    "train_loss": 0.551392,
+    "val_loss": 1.168475,
+    "val_acc": 0.757897,
+    "val_f1_macro": 0.756263,
+    "val_disparity_ratio": 0.665913,
+    "val_worst_class_f1": 0.604949,
+    "val_f1_per_class": {
+      "Black": 0.908451,
+      "East Asian": 0.762906,
+      "Indian": 0.784862,
+      "Latino_Hispanic": 0.604949,
+      "Middle Eastern": 0.785931,
+      "Southeast Asian": 0.639939,
+      "White": 0.806802
+    }
+  },
+  {
+    "epoch": 13,
+    "train_loss": 0.537003,
+    "val_loss": 1.205936,
+    "val_acc": 0.749589,
+    "val_f1_macro": 0.749422,
+    "val_disparity_ratio": 0.681208,
+    "val_worst_class_f1": 0.616116,
+    "val_f1_per_class": {
+      "Black": 0.904447,
+      "East Asian": 0.72148,
+      "Indian": 0.784995,
+      "Latino_Hispanic": 0.616116,
+      "Middle Eastern": 0.761993,
+      "Southeast Asian": 0.656545,
+      "White": 0.800378
+    }
+  }
+]
