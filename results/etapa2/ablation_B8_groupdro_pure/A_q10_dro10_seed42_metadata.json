@@ -1,0 +1,40 @@
+{
+  "config_id": "A",
+  "run_tag": "A_q10_dro10",
+  "seed": 42,
+  "git_hash": "2ce2dd6",
+  "timestamp": "2026-12-28T21:09:38.087029",
+  "dataset": "data\\raw\\bucket\\fairface-img-margin125",
+  "margin": "125",
+  "backbone": "ConvNeXt-T",
+  "hyperparameters": {
+    "max_epochs": 40,
+    "patience": 8,
+    "batch_size": 64,
+    "lr_backbone": 5e-05,
+    "lr_head": 5e-05,
+    "weight_decay": 1e-08,
+    "head_dropout": 0.2,
+    "label_smoothing": 0.1,
+    "use_quantile_norm": true,
+    "quantile_bins": 10,
+    "use_text_conditioning": false,
+    "clip_film_block": 11
+  },
+  "results": {
+    "best_val_f1_macro": 0.7146739193709613,
+    "best_epoch": 10,
+    "best_per_class_f1": {
+      "Black": 0.865361,
+      "East Asian": 0.740423,
+      "Indian": 0.74655,
+      "Latino_Hispanic": 0.565576,
+      "Middle Eastern": 0.680699,
+      "Southeast Asian": 0.649573,
+      "White": 0.754536
+    },
+    "total_epochs_run": 18,
+    "elapsed_seconds": 7111.4
+  },
+  "checkpoint": "C:\\Users\\KABUM\\Documents\\workspace\\github\\Facial-Recognition-Models-Mitigating-Bias\\outputs\\etapa2\\ablation_B8_groupdro_pure\\A_q10_dro10_seed42.pt"
+}
